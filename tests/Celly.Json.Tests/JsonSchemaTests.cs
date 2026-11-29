@@ -201,4 +201,83 @@ public sealed class JsonSchemaTests
         Assert.True(strictEnv.Check(strictEnv.Parse("user.extra == 'ok'").Ast!).HasErrors);
         Assert.False(looseEnv.Check(looseEnv.Parse("user.extra == 'ok'").Ast!).HasErrors);
     }
+
+    private sealed record CustomerDto(int Id, string Name, bool Active, List<string> Roles);
+    private sealed record InvoiceDto(CustomerDto Customer, double Total);
+
+    [Fact]
+    public void CreateFromDotNetType_ChecksAndEvaluates()
+    {
+        CelEnv env = JsonSchemaEnv.Create<InvoiceDto>();
+
+        ParseResult valid = env.Parse("customer.active && customer.id == 7 && total >= 100.0 && 'vip' in customer.roles");
+        CheckResult validCheck = env.Check(valid.Ast!);
+        Assert.False(validCheck.HasErrors, string.Join("; ", validCheck.Issues));
+
+        Assert.True(env.Check(env.Parse("customer.nonExistent == 1").Ast!).HasErrors);
+        Assert.True(env.Check(env.Parse("customer.id == 'seven'").Ast!).HasErrors);
+
+        string json = JsonSerializer.Serialize(
+            new InvoiceDto(new CustomerDto(7, "Ada", true, ["vip", "beta"]), 149.99),
+            JsonSerializerOptions.Web);
+
+        Assert.True(env.Program(valid.Ast!).EvalJsonBool(json));
+    }
+
+    [Fact]
+    public void CreateForVariableFromDotNetType_Works()
+    {
+        CelEnv env = JsonSchemaEnv.CreateForVariable<InvoiceDto>("inv");
+
+        ParseResult valid = env.Parse("inv.customer.name == 'Ada' && inv.total > 50.0");
+        CheckResult check = env.Check(valid.Ast!);
+        Assert.False(check.HasErrors, string.Join("; ", check.Issues));
+
+        Assert.True(env.Check(env.Parse("inv.customer.badField == 1").Ast!).HasErrors);
+
+        string json = JsonSerializer.Serialize(
+            new InvoiceDto(new CustomerDto(1, "Ada", true, []), 99.5),
+            JsonSerializerOptions.Web);
+        using JsonDocument doc = JsonDocument.Parse(json);
+
+        var activation = new JsonVariableActivation("inv", doc.RootElement);
+        Assert.True(env.Program(valid.Ast!).Eval(activation).AsBool());
+    }
+
+    [Fact]
+    public void MapFormats_MapsDateTimeDurationAndByteToNativeCelTypes()
+    {
+        const string schema = """
+            {
+              "type": "object",
+              "properties": {
+                "createdAt": { "type": "string", "format": "date-time" },
+                "ttl": { "type": "string", "format": "duration" },
+                "payload": { "type": "string", "format": "byte" }
+              }
+            }
+            """;
+
+        var schemaOpts = new JsonSchemaOptions { MapFormats = true };
+        var provider = JsonSchemaTypeProvider.FromJson(schema, schemaOptions: schemaOpts);
+        CelEnv env = JsonSchemaEnv.Create(schema, schemaOptions: schemaOpts);
+        CelJsonOptions evalOpts = provider.CreateJsonOptions();
+
+        ParseResult parsed = env.Parse(
+            "createdAt + ttl > timestamp('2026-01-01T00:00:00Z') && size(payload) == 3");
+        CheckResult check = env.Check(parsed.Ast!);
+        Assert.False(check.HasErrors, string.Join("; ", check.Issues));
+
+        Assert.True(env.Check(env.Parse("createdAt == '2026-01-01T00:00:00Z'").Ast!).HasErrors);
+
+        using JsonDocument doc = JsonDocument.Parse("""
+            {
+              "createdAt": "2026-06-01T12:00:00Z",
+              "ttl": "3600s",
+              "payload": "AQID"
+            }
+            """);
+
+        Assert.True(env.Program(parsed.Ast!).EvalJsonBool(doc, evalOpts));
+    }
 }

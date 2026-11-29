@@ -3,9 +3,11 @@
     <Project Path="benchmarks/Celly.Json.Benchmarks/Celly.Json.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Celly.Json.AspNetCore/Celly.Json.AspNetCore.csproj" />
     <Project Path="src/Celly.Json/Celly.Json.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Celly.Json.AspNetCore.Tests/Celly.Json.AspNetCore.Tests.csproj" />
     <Project Path="tests/Celly.Json.Tests/Celly.Json.Tests.csproj" />
   </Folder>
 </Solution>
