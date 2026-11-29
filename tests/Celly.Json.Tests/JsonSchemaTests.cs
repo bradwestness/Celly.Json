@@ -326,7 +326,11 @@ public sealed class JsonSchemaTests
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
         };
+#if NET11_0_OR_GREATER
+        System.Text.Json.Serialization.Metadata.JsonTypeInfo<InvoiceDto> typeInfo = opts.GetTypeInfo<InvoiceDto>();
+#else
         var typeInfo = (System.Text.Json.Serialization.Metadata.JsonTypeInfo<InvoiceDto>)opts.GetTypeInfo(typeof(InvoiceDto));
+#endif
 
         CelEnv rootEnv = JsonSchemaEnv.Create(typeInfo);
         Assert.False(rootEnv.Check(rootEnv.Parse("customer.id == 1 && total > 0.0").Ast!).HasErrors);
