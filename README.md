@@ -102,7 +102,9 @@ bool allowed = env.Program(parsed.Ast!).EvalJsonBool(doc);
 
 ## Documentation
 
-Full user guides, examples, and API reference are published on the **[Celly.Json Wiki](https://github.com/bradwestness/Celly.Json/wiki)**.
+- Full user guides, examples, and API reference: **[Celly.Json Wiki](https://github.com/bradwestness/Celly.Json/wiki)**
+- Release history: **[CHANGELOG.md](https://github.com/bradwestness/Celly.Json/blob/main/CHANGELOG.md)**
+- Planned work: **[ROADMAP.md](https://github.com/bradwestness/Celly.Json/blob/main/ROADMAP.md)**
 
 ## Build, Test & Benchmark
 
