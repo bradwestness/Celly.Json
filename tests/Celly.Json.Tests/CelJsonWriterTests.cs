@@ -62,5 +62,45 @@ public sealed class CelJsonWriterTests
 
         Assert.Throws<InvalidOperationException>(() => err.ToJsonString());
         Assert.Throws<InvalidOperationException>(() => err.ToJsonNode());
+        Assert.Throws<InvalidOperationException>(() => new UnknownValue([1]).ToJsonString());
+        Assert.Throws<InvalidOperationException>(() => new UnknownValue([1]).ToJsonNode());
+    }
+
+    [Fact]
+    public void ToUtf8JsonBytes_AndNonStringMapKeys_SerializeCorrectly()
+    {
+        CelValue map = CelEnv.Default.Compile("{1: 'one', 2u: 'two', true: 'yes'}").Eval();
+        byte[] bytes = map.ToUtf8JsonBytes();
+        string json = System.Text.Encoding.UTF8.GetString(bytes);
+
+        Assert.Contains("\"1\":\"one\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"2\":\"two\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"true\":\"yes\"", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToJsonNode_HandlesAllCelTypesAndJsonWrappers()
+    {
+        Assert.Null(NullValue.Instance.ToJsonNode());
+        Assert.True(BoolValue.True.ToJsonNode()!.GetValue<bool>());
+        Assert.Equal(42L, IntValue.Of(42).ToJsonNode()!.GetValue<long>());
+        Assert.Equal(ulong.MaxValue, UintValue.Of(ulong.MaxValue).ToJsonNode()!.GetValue<ulong>());
+        Assert.Equal("NaN", DoubleValue.Of(double.NaN).ToJsonNode()!.GetValue<string>());
+        Assert.Equal("Infinity", DoubleValue.Of(double.PositiveInfinity).ToJsonNode()!.GetValue<string>());
+        Assert.Equal("-Infinity", DoubleValue.Of(double.NegativeInfinity).ToJsonNode()!.GetValue<string>());
+        Assert.Equal("AQID", BytesValue.Of([1, 2, 3]).ToJsonNode()!.GetValue<string>());
+        Assert.Equal("2023-11-14T22:13:20Z", TimestampValue.Of(1_700_000_000, 0).ToJsonNode()!.GetValue<string>());
+        Assert.Equal("1.5s", DurationValue.Of(1, 500_000_000).ToJsonNode()!.GetValue<string>());
+        Assert.Null(OptionalValue.None.ToJsonNode());
+        Assert.Equal(7L, OptionalValue.OfValue(IntValue.Of(7)).ToJsonNode()!.GetValue<long>());
+
+        using JsonDocument doc = JsonDocument.Parse("""{"a": [1, 2]}""");
+        CelValue elemObj = CelJsonValue.From(doc);
+        Assert.Equal("""{"a":[1,2]}""", elemObj.ToJsonNode()!.ToJsonString());
+
+        var nodeObj = JsonNode.Parse("""{"a": [1, 2]}""")!.AsObject();
+        CelValue celNodeObj = CelJsonValue.From(nodeObj);
+        Assert.Equal("""{"a":[1,2]}""", celNodeObj.ToJsonString());
+        Assert.Equal("""{"a":[1,2]}""", celNodeObj.ToJsonNode()!.ToJsonString());
     }
 }

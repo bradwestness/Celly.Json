@@ -11,4 +11,16 @@ public sealed class CelProgramCacheTests
 
         Assert.Same(p1, p2);
     }
+
+    [Fact]
+    public void GetOrCompile_RespectsMaxEntriesCap()
+    {
+        var cache = new CelProgramCache(CelEnv.Default, maxEntries: 1);
+        CelProgram p1 = cache.GetOrCompile("1 + 1");
+        CelProgram p2 = cache.GetOrCompile("2 + 2");
+        CelProgram p2Again = cache.GetOrCompile("2 + 2");
+
+        Assert.Same(p1, cache.GetOrCompile("1 + 1"));
+        Assert.NotSame(p2, p2Again);
+    }
 }

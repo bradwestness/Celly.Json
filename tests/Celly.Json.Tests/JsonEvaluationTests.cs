@@ -216,4 +216,141 @@ public sealed class JsonEvaluationTests
         Assert.Equal(BoolValue.True, CelEnv.Default.Compile("x == {'a': 1, 'b': 'hi'}").Eval(
             new ValueActivation(new Dictionary<string, CelValue> { ["x"] = nodeVal })));
     }
+
+    [Fact]
+    public void MapComprehensions_WorkOnJsonElementAndJsonNodeObjects()
+    {
+        using JsonDocument doc = JsonDocument.Parse("""{"a": 1, "b": 2, "c": 3}""");
+        var node = JsonNode.Parse("""{"a": 1, "b": 2, "c": 3}""")!.AsObject();
+
+        CelProgram prog = CelEnv.Default.Compile("x.all(k, k in ['a', 'b', 'c']) && x.exists(k, k == 'b')");
+
+        Assert.True(prog.Eval(new ValueActivation(new Dictionary<string, CelValue> { ["x"] = CelJsonValue.From(doc) })).AsBool());
+        Assert.True(prog.Eval(new ValueActivation(new Dictionary<string, CelValue> { ["x"] = CelJsonValue.From(node) })).AsBool());
+    }
+
+    [Fact]
+    public void ProgrammaticJsonNode_AllClrNumericAndPrimitiveTypes_ConvertCleanly()
+    {
+        var obj = new JsonObject
+        {
+            ["i8"] = JsonValue.Create((sbyte)-1),
+            ["i16"] = JsonValue.Create((short)-2),
+            ["i32"] = JsonValue.Create(-3),
+            ["i64"] = JsonValue.Create(-4L),
+            ["u8"] = JsonValue.Create((byte)1),
+            ["u16"] = JsonValue.Create((ushort)2),
+            ["u32"] = JsonValue.Create(3u),
+            ["u64Small"] = JsonValue.Create(4UL),
+            ["u64Big"] = JsonValue.Create(ulong.MaxValue),
+            ["f32"] = JsonValue.Create(1.5f),
+            ["f64"] = JsonValue.Create(2.5d),
+            ["dec"] = JsonValue.Create(3.5m),
+            ["bTrue"] = JsonValue.Create(true),
+            ["bFalse"] = JsonValue.Create(false),
+            ["str"] = JsonValue.Create("hello"),
+            ["nil"] = null,
+            ["arr"] = new JsonArray(JsonValue.Create(1), JsonValue.Create("two"), null),
+        };
+
+        CelProgram sumProg = CelEnv.Default.Compile("i8 + i16 + i32 + i64 + u8 + u16 + u32 + u64Small");
+        Assert.Equal(0L, sumProg.EvalJson(obj).AsInt64());
+
+        CelProgram floatProg = CelEnv.Default.Compile("f32 + f64 + dec == 7.5 && bTrue && !bFalse && str == 'hello' && nil == null");
+        Assert.True(floatProg.EvalJsonBool(obj));
+
+        CelProgram arrProg = CelEnv.Default.Compile("1 in arr && 'two' in arr && null in arr && !(99 in arr) && size(arr) == 3");
+        Assert.True(arrProg.EvalJsonBool(obj));
+
+        var uintOpts = new CelJsonOptions { NumberHandling = CelJsonNumberHandling.PreferInt64ThenUInt64ThenDouble };
+        Assert.Equal(ulong.MaxValue, ((UintValue)CelEnv.Default.Compile("u64Big").EvalJson(obj, uintOpts)).Value);
+
+        var dblOpts = new CelJsonOptions { NumberHandling = CelJsonNumberHandling.AlwaysDouble };
+        Assert.True(CelEnv.Default.Compile("i32 == -3.0 && i64 == -4.0 && u32 == 3.0 && u64Small == 4.0 && u8 == 1.0 && i8 == -1.0 && i16 == -2.0 && u16 == 2.0").EvalJsonBool(obj, dblOpts));
+    }
+
+    [Fact]
+    public void JsonNodeActivation_ResetCacheFallbackAndCaseInsensitive_Work()
+    {
+        var obj1 = new JsonObject
+        {
+            ["A"] = 1,
+            ["B"] = 2,
+            ["C"] = 3,
+            ["D"] = 4,
+            ["E"] = 5,
+        };
+        var obj2 = new JsonObject
+        {
+            ["A"] = 10,
+            ["B"] = 20,
+            ["C"] = 30,
+            ["D"] = 40,
+            ["E"] = 50,
+        };
+
+        var fallback = new ValueActivation(new Dictionary<string, CelValue> { ["bonus"] = IntValue.Of(100) });
+        var opts = new CelJsonOptions { PropertyNameComparison = StringComparison.OrdinalIgnoreCase };
+        var activation = new JsonNodeActivation(obj1, opts, fallback);
+
+        CelProgram prog = CelEnv.Default.Compile("a + a + b + b + c + c + d + d + e + bonus");
+        Assert.Equal(125L, prog.Eval(activation).AsInt64());
+
+        activation.Reset(obj2);
+        Assert.Equal(350L, prog.Eval(activation).AsInt64());
+    }
+
+    [Fact]
+    public void JsonElementActivation_MultiSlotCacheAndFallback_Work()
+    {
+        using JsonDocument doc = JsonDocument.Parse("""{"a": 1, "b": 2, "c": 3, "d": 4, "e": 5}""");
+        var fallback = new ValueActivation(new Dictionary<string, CelValue> { ["f"] = IntValue.Of(6) });
+        var activation = new JsonElementActivation(doc.RootElement, fallback: fallback);
+
+        CelProgram prog = CelEnv.Default.Compile("a + a + b + b + c + c + d + d + e + f");
+        Assert.Equal(31L, prog.Eval(activation).AsInt64());
+    }
+
+    [Fact]
+    public void JsonElementList_ContainsAndEquality_CoversAllPrimitiveKinds()
+    {
+        using JsonDocument doc = JsonDocument.Parse("""{"arr": [null, true, false, 42, 3.5, "ok", {"k": 1}]}""");
+        CelProgram prog = CelEnv.Default.Compile(
+            "null in arr && true in arr && false in arr && 42 in arr && 3.5 in arr && 'ok' in arr && {'k': 1} in arr && !('nope' in arr)");
+        Assert.True(prog.EvalJsonBool(doc));
+
+        var dblOpts = new CelJsonOptions { NumberHandling = CelJsonNumberHandling.AlwaysDouble };
+        Assert.True(CelEnv.Default.Compile("42.0 in arr && 42 in arr").EvalJsonBool(doc, dblOpts));
+    }
+
+    [Fact]
+    public void JsonTypeAdapter_HandlesAllSupportedInputs()
+    {
+        using JsonDocument doc = JsonDocument.Parse("""{"x": 1}""");
+        var node = JsonNode.Parse("""{"x": 2}""")!;
+        JsonTypeAdapter adapter = JsonTypeAdapter.Default;
+
+        Assert.Equal(NullValue.Instance, adapter.NativeToValue(null));
+        Assert.Same(BoolValue.True, adapter.NativeToValue(BoolValue.True));
+        Assert.IsType<JsonElementObjectValue>(adapter.NativeToValue(doc));
+        Assert.IsType<JsonElementObjectValue>(adapter.NativeToValue(doc.RootElement));
+        Assert.IsType<JsonNodeObjectValue>(adapter.NativeToValue(node));
+        Assert.Equal(99L, adapter.NativeToValue(99L).AsInt64());
+    }
+
+    [Fact]
+    public void Detach_PreservesOptionalAndMapWrappedJsonElementsAfterDispose()
+    {
+        CelEnv env = CelEnv.Create(new CelEnvSettings
+        {
+            EnableOptionalSyntax = true,
+            Libraries = [OptionalsLibrary.Instance],
+        });
+
+        CelValue optRes = env.Compile("user.?roles").EvalJson(SampleJson);
+        Assert.Equal("""["admin","editor"]""", optRes.ToJsonString());
+
+        CelValue mapRes = env.Compile("{'u': user}").EvalJson(SampleJson);
+        Assert.Contains("Alice", mapRes.ToJsonString(), StringComparison.Ordinal);
+    }
 }

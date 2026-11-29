@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Celly.Json.AspNetCore.Tests;
@@ -31,5 +33,19 @@ public sealed class CelEndpointFilterTests
         object? badResult = await filter.InvokeAsync(badCtx, _ => ValueTask.FromResult<object?>("should-not-run"));
         var statusResult = Assert.IsAssignableFrom<IStatusCodeHttpResult>(badResult);
         Assert.Equal(StatusCodes.Status400BadRequest, statusResult.StatusCode);
+    }
+
+    [Fact]
+    public void RequireCel_AttachesFilterToEndpointsAndRouteGroups()
+    {
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
+        builder.Services.AddCellyJson();
+        using WebApplication app = builder.Build();
+
+        RouteHandlerBuilder endpoint = app.MapGet("/health", () => "ok").RequireCel("request.method == 'GET'");
+        RouteGroupBuilder group = app.MapGroup("/api").RequireCel("user.authenticated");
+
+        Assert.NotNull(endpoint);
+        Assert.NotNull(group);
     }
 }

@@ -42,4 +42,50 @@ public sealed class HttpContextActivationTests
         CelProgram prog = CelEnv.Default.Compile("body == null");
         Assert.True(prog.Eval(activation).AsBool());
     }
+
+    [Fact]
+    public async Task SubCollections_SupportHasInSizeAndComprehensions()
+    {
+        DefaultHttpContext http = HttpContextTestHelper.Create(
+            roles: ["admin"],
+            claims: [("dept", "eng"), ("region", "us")]);
+
+        var fallback = new Celly.Interpreter.ValueActivation(new Dictionary<string, Celly.Values.CelValue>
+        {
+            ["env"] = Celly.Values.StringValue.Of("prod"),
+        });
+
+        using HttpContextActivation activation = await HttpContextActivation.CreateAsync(http, parseJsonBody: false, fallback: fallback);
+
+        CelProgram prog = CelEnv.Default.Compile(
+            "request.scheme == 'https' && request.host == 'api.example.com' && request.contentType == null " +
+            "&& has(request.headers) && 'X-Tenant' in request.headers && size(request.headers) >= 1 && request.headers.exists(k, k == 'X-Tenant') " +
+            "&& 'page' in request.query && size(request.query) == 2 && request.query.exists(k, k == 'sort') " +
+            "&& 'id' in request.route && size(request.route) == 1 && request.route.exists(k, k == 'id') " +
+            "&& user.authenticationType == 'Bearer' && 'dept' in user.claims && size(user.claims) >= 2 && user.claims.exists(k, k == 'region') " +
+            "&& env == 'prod'");
+
+        Assert.True(prog.Eval(activation).AsBool());
+    }
+
+    [Fact]
+    public async Task TryReadJsonBodyAsync_HandlesNonJsonEmptyAndInvalidJson()
+    {
+        // Non-JSON content type
+        DefaultHttpContext textCtx = HttpContextTestHelper.Create();
+        textCtx.Request.ContentType = "text/plain";
+        textCtx.Request.Body = new MemoryStream("hello"u8.ToArray());
+        textCtx.Request.ContentLength = 5;
+        Assert.Null(await HttpContextActivation.TryReadJsonBodyAsync(textCtx));
+
+        // Invalid JSON
+        DefaultHttpContext badJsonCtx = HttpContextTestHelper.Create(jsonBody: "{invalid");
+        Assert.Null(await HttpContextActivation.TryReadJsonBodyAsync(badJsonCtx));
+
+        // Empty body
+        DefaultHttpContext emptyCtx = HttpContextTestHelper.Create();
+        emptyCtx.Request.ContentType = "application/json";
+        emptyCtx.Request.ContentLength = 0;
+        Assert.Null(await HttpContextActivation.TryReadJsonBodyAsync(emptyCtx));
+    }
 }
