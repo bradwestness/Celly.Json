@@ -23,6 +23,16 @@ public sealed class CelJsonResultExtensionsTests
 
         Assert.Throws<CelEvaluationException>(() => CelEnv.Default.Compile("1 / 0 == 0").EvalJsonBool(doc));
         Assert.Throws<CelEvaluationException>(() => CelEnv.Default.Compile("n").EvalJsonBool(doc));
+        Assert.Throws<CelEvaluationException>(() => CelEnv.Default.Compile("1 / 0").EvalJsonInt64(doc));
+        Assert.Throws<CelEvaluationException>(() => CelEnv.Default.Compile("'str'").EvalJsonInt64(doc));
+        Assert.Throws<CelEvaluationException>(() => CelEnv.Default.Compile("1 / 0").EvalJsonDouble(doc));
+        Assert.Throws<CelEvaluationException>(() => CelEnv.Default.Compile("'str'").EvalJsonDouble(doc));
+        Assert.Throws<CelEvaluationException>(() => CelEnv.Default.Compile("1 / 0").EvalJsonString(doc));
+        Assert.Throws<CelEvaluationException>(() => CelEnv.Default.Compile("n").EvalJsonString(doc));
+        Assert.Equal(42.0, CelEnv.Default.Compile("n").EvalJsonDouble(doc));
+        Assert.Equal(42L, CelEnv.Default.Compile("n").EvalJsonInt64(doc.RootElement));
+        Assert.Equal("hello", CelEnv.Default.Compile("'hello'").EvalJsonString(doc.RootElement));
+        Assert.True(CelEnv.Default.Compile("n == 42").EvalJsonBool(doc.RootElement, limits: new Celly.Interpreter.EvalLimits()));
     }
 
     [Fact]

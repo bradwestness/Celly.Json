@@ -74,4 +74,17 @@ public sealed class CelSqlQueryTranslatorTests
         Assert.Throws<CelQueryTranslationException>(() =>
             CelSqlQueryTranslator.Translate("user.name.matches('^a')", CelQueryDialects.Cosmos));
     }
+
+    [Theory]
+    [MemberData(nameof(AllDialects))]
+    public void TranslatesDoubleBoolScalarComprehensionsAndQuotedPaths(ICelQueryDialect dialect)
+    {
+        CelSqlQuery q = CelSqlQueryTranslator.Translate(
+            "user['first-name'] == 'Ada' && score >= 95.5 && active == true && nums.exists(n, n > 5) && scores.exists(s, s > 1.5)",
+            dialect,
+            rootSource: "doc");
+
+        Assert.NotEmpty(q.WhereClause);
+        Assert.Equal(4, q.Parameters.Count);
+    }
 }

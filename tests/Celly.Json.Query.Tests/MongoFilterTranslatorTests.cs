@@ -59,4 +59,32 @@ public sealed class MongoFilterTranslatorTests
         Assert.Throws<CelQueryTranslationException>(() => MongoFilterTranslator.Translate("items.map(i, i.qty)"));
         Assert.Throws<CelQueryTranslationException>(() => MongoFilterTranslator.Translate("user.a == user.b"));
     }
+
+    [Fact]
+    public void TranslatesSchemaCheckedNullDoubleUintAndBracketPaths()
+    {
+        CelEnv env = JsonSchemaEnv.Create("""
+            {
+              "type": "object",
+              "properties": {
+                "score": { "type": "number" },
+                "note": { "type": ["string", "null"] },
+                "active": { "type": "boolean" }
+              }
+            }
+            """);
+
+        string filter = MongoFilterTranslator.Translate("score >= 90.5 && active != false", env);
+        Assert.Contains("90.5", filter, StringComparison.Ordinal);
+
+        string nullFilter = MongoFilterTranslator.Translate("note == null");
+        Assert.Contains("null", nullFilter, StringComparison.Ordinal);
+
+        Assert.Equal(
+            """{"user.first-name":"Ada"}""",
+            MongoFilterTranslator.Translate("user['first-name'] == 'Ada'"));
+
+        Assert.Throws<CelQueryTranslationException>(() => MongoFilterTranslator.Translate("score == 'bad'", env));
+        Assert.Throws<CelQueryTranslationException>(() => MongoFilterTranslator.Translate("score >="));
+    }
 }

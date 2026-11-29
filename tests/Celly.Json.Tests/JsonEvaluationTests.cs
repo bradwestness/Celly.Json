@@ -353,4 +353,88 @@ public sealed class JsonEvaluationTests
         CelValue mapRes = env.Compile("{'u': user}").EvalJson(SampleJson);
         Assert.Contains("Alice", mapRes.ToJsonString(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ObjectEqualityMismatches_NonStringKeys_AndJsonNodeFormats_WorkCorrectly()
+    {
+        using JsonDocument doc1 = JsonDocument.Parse("""{"a": 1, "b": "hi"}""");
+        using JsonDocument doc2 = JsonDocument.Parse("""{"a": 1, "b": "bye"}""");
+        using JsonDocument doc3 = JsonDocument.Parse("""{"a": 1}""");
+        using JsonDocument doc4 = JsonDocument.Parse("""{"a": 1, "c": "hi"}""");
+
+        CelValue e1 = CelJsonValue.From(doc1);
+        CelValue e2 = CelJsonValue.From(doc2);
+        CelValue e3 = CelJsonValue.From(doc3);
+        CelValue e4 = CelJsonValue.From(doc4);
+
+        Assert.True(e1.EqualTo(e1));
+        Assert.False(e1.EqualTo(e2));
+        Assert.False(e1.EqualTo(e3));
+        Assert.False(e1.EqualTo(e4));
+        Assert.False(e1.EqualTo(IntValue.Of(1)));
+        Assert.IsType<JsonElement>(e1.ToNative());
+        Assert.Contains("\"a\"", e1.ToString(), StringComparison.Ordinal);
+
+        var n1 = (JsonNodeObjectValue)CelJsonValue.From(JsonNode.Parse("""{"a": 1, "b": "hi"}""")!);
+        var n2 = (JsonNodeObjectValue)CelJsonValue.From(JsonNode.Parse("""{"a": 1, "b": "bye"}""")!);
+        var n3 = (JsonNodeObjectValue)CelJsonValue.From(JsonNode.Parse("""{"a": 1}""")!);
+        var n4 = (JsonNodeObjectValue)CelJsonValue.From(JsonNode.Parse("""{"a": 1, "c": "hi"}""")!);
+
+        Assert.True(n1.EqualTo(n1));
+        Assert.False(n1.EqualTo(n2));
+        Assert.False(n1.EqualTo(n3));
+        Assert.False(n1.EqualTo(n4));
+        Assert.False(n1.EqualTo(e2));
+        Assert.False(n1.EqualTo(e3));
+        Assert.False(n1.EqualTo(IntValue.Of(1)));
+        Assert.Equal(2L, ((IntValue)n1.Size()).Value);
+        Assert.IsType<JsonObject>(n1.ToNative());
+        Assert.Contains("\"a\"", n1.ToString(), StringComparison.Ordinal);
+
+        // Non-string keys on JSON objects
+        Assert.Equal(BoolValue.False, ((JsonElementObjectValue)e1).Contains(IntValue.Of(1)));
+        Assert.True(((JsonElementObjectValue)e1).Get(IntValue.Of(1)).IsError);
+        Assert.Equal(BoolValue.False, n1.Contains(IntValue.Of(1)));
+        Assert.True(n1.Get(IntValue.Of(1)).IsError);
+
+        // MapFormats on JsonNodeObjectValue
+        var fmtOpts = new CelJsonOptions
+        {
+            FieldFormats = new Dictionary<string, JsonStringFormat>
+            {
+                ["ts"] = JsonStringFormat.DateTime,
+                ["dur"] = JsonStringFormat.Duration,
+                ["raw"] = JsonStringFormat.Byte,
+            },
+        };
+        var fmtNode = JsonNode.Parse("""{"ts": "2026-06-01T12:00:00Z", "dur": "60s", "raw": "AQID"}""")!.AsObject();
+        CelValue fmtVal = CelJsonValue.From(fmtNode, fmtOpts);
+        Assert.True(CelEnv.Default.Compile("x.ts + x.dur > timestamp('2026-01-01T00:00:00Z') && size(x.raw) == 3")
+            .Eval(new ValueActivation(new Dictionary<string, CelValue> { ["x"] = fmtVal })).AsBool());
+
+        // ListValue EqualTo mismatches, ToNative, ToString, and JsonSchemaTypeProvider struct construction
+        using JsonDocument arrDoc1 = JsonDocument.Parse("[1, 2]");
+        using JsonDocument arrDoc2 = JsonDocument.Parse("[1, 3]");
+        using JsonDocument arrDoc3 = JsonDocument.Parse("[1]");
+        var l1 = (JsonElementListValue)CelJsonValue.From(arrDoc1);
+        var l2 = (JsonElementListValue)CelJsonValue.From(arrDoc2);
+        var l3 = (JsonElementListValue)CelJsonValue.From(arrDoc3);
+
+        Assert.True(l1.EqualTo(l1));
+        Assert.False(l1.EqualTo(l2));
+        Assert.False(l1.EqualTo(l3));
+        Assert.False(l1.EqualTo(IntValue.Of(1)));
+        Assert.IsType<JsonElement>(l1.ToNative());
+        Assert.Equal("[1, 2]", l1.ToString());
+
+        var nl1 = (JsonNodeListValue)CelJsonValue.From(JsonNode.Parse("[1, 2]")!);
+        Assert.IsType<JsonArray>(nl1.ToNative());
+        Assert.Contains("1", nl1.ToString(), StringComparison.Ordinal);
+
+        var provider = JsonSchemaTypeProvider.FromJson("""{"type":"object","properties":{"a":{"type":"integer"}}}""");
+        Assert.NotNull(provider.FindStructType("$root"));
+        Assert.Null(provider.FindStructType("$missing"));
+        Assert.False(provider.NewValue("$root", [new KeyValuePair<string, CelValue>("a", IntValue.Of(1))]).IsError);
+        Assert.True(provider.NewValue("$missing", []).IsError);
+    }
 }

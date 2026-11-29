@@ -88,4 +88,22 @@ public sealed class HttpContextActivationTests
         emptyCtx.Request.ContentLength = 0;
         Assert.Null(await HttpContextActivation.TryReadJsonBodyAsync(emptyCtx));
     }
+
+    [Fact]
+    public void IndexersUnauthenticatedUserAndMissingKeys_BehaveCleanly()
+    {
+        DefaultHttpContext anonHttp = HttpContextTestHelper.Create(userName: null);
+        using var activation = new HttpContextActivation(anonHttp);
+
+        CelProgram prog = CelEnv.Default.Compile(
+            "!user.authenticated && user.name == null && user.authenticationType == null " +
+            "&& has(user.name) && 'name' in user && request['method'] == 'POST' && has(request.method) && 'path' in request " +
+            "&& !has(request.headers.Missing) && !has(request.query.missing) && !has(request.route.missing) && !has(user.claims.missing)");
+
+        Assert.True(prog.Eval(activation).AsBool());
+        Assert.True(CelEnv.Default.Compile("request.headers['Missing']").Eval(activation).IsError);
+        Assert.True(CelEnv.Default.Compile("request.query['missing']").Eval(activation).IsError);
+        Assert.True(CelEnv.Default.Compile("request.route['missing']").Eval(activation).IsError);
+        Assert.True(CelEnv.Default.Compile("user.claims['missing']").Eval(activation).IsError);
+    }
 }

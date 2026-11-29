@@ -40,7 +40,7 @@ jobs:
       - name: Unit Tests
         run: dotnet test --configuration Release --no-build --filter "Category!=Integration" --verbosity normal
 
-      - name: Enforce Coverage Floor (>= 80% Lines per Package)
+      - name: Enforce Coverage Floor (>= 90% Lines per Package)
         shell: bash
         run: |
           dotnet test -f net10.0 --filter "Category!=Integration" --collect:"XPlat Code Coverage" --results-directory ./TestResults/coverage
@@ -48,9 +48,9 @@ jobs:
           import glob, sys, xml.etree.ElementTree as ET
 
           thresholds = {
-              "Celly.Json": 80.0,
-              "Celly.Json.AspNetCore": 80.0,
-              "Celly.Json.Query": 80.0,
+              "Celly.Json": 90.0,
+              "Celly.Json.AspNetCore": 90.0,
+              "Celly.Json.Query": 90.0,
           }
           best = {}
           for f in glob.glob("./TestResults/coverage/**/coverage.cobertura.xml", recursive=True):

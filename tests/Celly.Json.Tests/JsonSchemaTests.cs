@@ -280,4 +280,60 @@ public sealed class JsonSchemaTests
 
         Assert.True(env.Program(parsed.Ast!).EvalJsonBool(doc, evalOpts));
     }
+
+    [Fact]
+    public void AnyOfOneOfConstEnumAdditionalPropertiesAndUntypedArrays_ResolveProperly()
+    {
+        const string schema = """
+            {
+              "type": "object",
+              "maxProperties": 20,
+              "properties": {
+                "optStr": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "oneOfInt": { "oneOf": [{ "type": "integer" }, { "type": "null" }] },
+                "mixedUnion": { "anyOf": [{ "type": "string" }, { "type": "integer" }] },
+                "constStr": { "const": "fixed" },
+                "constInt": { "const": 42 },
+                "constBool": { "const": true },
+                "intEnum": { "enum": [1, 2, 3, null] },
+                "mixedEnum": { "enum": ["a", 1] },
+                "untypedArr": { "type": "array" },
+                "openObj": { "type": "object", "properties": { "a": { "type": "integer" } }, "additionalProperties": true },
+                "closedObj": { "type": "object", "properties": { "a": { "type": "integer" } }, "additionalProperties": false },
+                "typedAddObj": { "type": "object", "properties": { "a": { "type": "integer" } }, "additionalProperties": { "type": "string" } },
+                "freeMap": { "type": "object" },
+                "onlyNull": { "type": ["null"] }
+              }
+            }
+            """;
+
+        CelEnv env = JsonSchemaEnv.Create(schema);
+
+        Assert.False(env.Check(env.Parse(
+            "optStr == 'x' && oneOfInt == 1 && constStr == 'fixed' && constInt == 42 && constBool " +
+            "&& intEnum == 2 && size(untypedArr) >= 0 && openObj.anything == 'ok' && typedAddObj.extra == 'str' && freeMap['k'] == 1").Ast!).HasErrors);
+
+        Assert.True(env.Check(env.Parse("closedObj.extra == 1").Ast!).HasErrors);
+        Assert.True(env.Check(env.Parse("typedAddObj.extra == 123").Ast!).HasErrors);
+        Assert.True(env.Check(env.Parse("optStr == 123").Ast!).HasErrors);
+    }
+
+    [Fact]
+    public void CreateWithJsonTypeInfo_SupportsAotSafeSchemaExport()
+    {
+        var opts = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
+        };
+        var typeInfo = (System.Text.Json.Serialization.Metadata.JsonTypeInfo<InvoiceDto>)opts.GetTypeInfo(typeof(InvoiceDto));
+
+        CelEnv rootEnv = JsonSchemaEnv.Create(typeInfo);
+        Assert.False(rootEnv.Check(rootEnv.Parse("customer.id == 1 && total > 0.0").Ast!).HasErrors);
+        Assert.True(rootEnv.Check(rootEnv.Parse("customer.missing == 1").Ast!).HasErrors);
+
+        CelEnv varEnv = JsonSchemaEnv.CreateForVariable("inv", typeInfo);
+        Assert.False(varEnv.Check(varEnv.Parse("inv.customer.name == 'Ada'").Ast!).HasErrors);
+        Assert.True(varEnv.Check(varEnv.Parse("inv.customer.id == 'bad'").Ast!).HasErrors);
+    }
 }
