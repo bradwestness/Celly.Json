@@ -8,8 +8,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build-and-test:
+  build-and-unit-tests:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -21,6 +25,8 @@ jobs:
           dotnet-version: |
             10.0.x
             11.0.x
+          cache: true
+          cache-dependency-path: Directory.Packages.props
 
       - name: Restore
         run: dotnet restore
@@ -40,22 +46,38 @@ jobs:
           dotnet pack src/Celly.Json.AspNetCore/Celly.Json.AspNetCore.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Celly.Json.Query/Celly.Json.Query.csproj --configuration Release --no-build --output ./artifacts
 
+      - name: Upload Compiled Integration Tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-tests-net10
+          path: tests/Celly.Json.Query.IntegrationTests/bin/Release/net10.0/
+          retention-days: 1
+
   integration-tests:
     runs-on: ubuntu-latest
-    needs: build-and-test
+    needs: build-and-unit-tests
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - PostgresJsonbIntegrationTests
+          - SqlServerJsonIntegrationTests
+          - MongoDbIntegrationTests
+          - CosmosDbIntegrationTests
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: |
-            10.0.x
-            11.0.x
+          dotnet-version: 10.0.x
 
-      - name: Restore & Build Integration Tests
-        run: dotnet build tests/Celly.Json.Query.IntegrationTests/Celly.Json.Query.IntegrationTests.csproj --configuration Release -f net10.0
+      - name: Download Compiled Integration Tests
+        uses: actions/download-artifact@v4
+        with:
+          name: integration-tests-net10
+          path: ./integration-tests
 
-      - name: Run Containerized Database Integration Tests
-        run: dotnet test tests/Celly.Json.Query.IntegrationTests/Celly.Json.Query.IntegrationTests.csproj --configuration Release -f net10.0 --no-build --verbosity normal
+      - name: Run ${{ matrix.suite }}
+        run: |
+          dotnet test ./integration-tests/Celly.Json.Query.IntegrationTests.dll \
+            --filter "FullyQualifiedName~${{ matrix.suite }}" \
+            --verbosity normal

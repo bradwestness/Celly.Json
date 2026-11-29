@@ -51,6 +51,8 @@ jobs:
           dotnet-version: |
             10.0.x
             11.0.x
+          cache: true
+          cache-dependency-path: Directory.Packages.props
 
       - name: Restore
         run: dotnet restore
