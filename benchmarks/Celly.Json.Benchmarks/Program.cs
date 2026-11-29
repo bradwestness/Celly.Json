@@ -38,7 +38,11 @@ public class JsonAdapterBenchmarks
             """);
         for (int i = 0; i < 40; i++)
         {
-            if (i > 0) sb.Append(',');
+            if (i > 0)
+            {
+                sb.Append(',');
+            }
+
             sb.Append(CultureInfo.InvariantCulture, $"\"field_{i}\": \"value_for_metadata_field_{i}\"");
         }
 
@@ -48,7 +52,11 @@ public class JsonAdapterBenchmarks
             """);
         for (int i = 0; i < 100; i++)
         {
-            if (i > 0) sb.Append(',');
+            if (i > 0)
+            {
+                sb.Append(',');
+            }
+
             sb.Append(CultureInfo.InvariantCulture, $"{{\"id\": {i}, \"sku\": \"SKU-{i:D4}\", \"price\": {(i * 7) % 100}, \"active\": {(i % 2 == 0 ? "true" : "false")}}}");
         }
 

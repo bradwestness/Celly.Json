@@ -273,21 +273,30 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
                 TryGetUInt64Property(schema, "minLength", out ulong minLen);
                 var est = new SizeEstimate(Math.Min(minLen, maxLen), maxLen);
                 SizeEstimates[costPath] = est;
-                if (isArrayItem) RecordItemFallback(CelTypeKind.String, est);
+                if (isArrayItem)
+                {
+                    RecordItemFallback(CelTypeKind.String, est);
+                }
             }
             else if (TryGetUInt64Property(schema, "maxItems", out ulong maxItems))
             {
                 TryGetUInt64Property(schema, "minItems", out ulong minItems);
                 var est = new SizeEstimate(Math.Min(minItems, maxItems), maxItems);
                 SizeEstimates[costPath] = est;
-                if (isArrayItem) RecordItemFallback(CelTypeKind.List, est);
+                if (isArrayItem)
+                {
+                    RecordItemFallback(CelTypeKind.List, est);
+                }
             }
             else if (TryGetUInt64Property(schema, "maxProperties", out ulong maxProps))
             {
                 TryGetUInt64Property(schema, "minProperties", out ulong minProps);
                 var est = new SizeEstimate(Math.Min(minProps, maxProps), maxProps);
                 SizeEstimates[costPath] = est;
-                if (isArrayItem) RecordItemFallback(CelTypeKind.Map, est);
+                if (isArrayItem)
+                {
+                    RecordItemFallback(CelTypeKind.Map, est);
+                }
             }
         }
 
@@ -391,13 +400,25 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
                 switch (fmt)
                 {
                     case "date-time":
-                        if (fieldName is not null) FieldFormats[fieldName] = JsonStringFormat.DateTime;
+                        if (fieldName is not null)
+                        {
+                            FieldFormats[fieldName] = JsonStringFormat.DateTime;
+                        }
+
                         return CelType.Timestamp;
                     case "duration":
-                        if (fieldName is not null) FieldFormats[fieldName] = JsonStringFormat.Duration;
+                        if (fieldName is not null)
+                        {
+                            FieldFormats[fieldName] = JsonStringFormat.Duration;
+                        }
+
                         return CelType.Duration;
                     case "byte":
-                        if (fieldName is not null) FieldFormats[fieldName] = JsonStringFormat.Byte;
+                        if (fieldName is not null)
+                        {
+                            FieldFormats[fieldName] = JsonStringFormat.Byte;
+                        }
+
                         return CelType.Bytes;
                 }
             }

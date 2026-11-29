@@ -116,7 +116,11 @@ public sealed class PostgresJsonbDialect : ICelQueryDialect
         var sb = new StringBuilder("{");
         for (int i = 0; i < count; i++)
         {
-            if (i > 0) sb.Append(',');
+            if (i > 0)
+            {
+                sb.Append(',');
+            }
+
             string seg = segments[i]
                 .Replace("\\", "\\\\", StringComparison.Ordinal)
                 .Replace("\"", "\\\"", StringComparison.Ordinal);

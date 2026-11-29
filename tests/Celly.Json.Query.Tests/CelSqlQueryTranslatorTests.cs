@@ -2,8 +2,8 @@ namespace Celly.Json.Query.Tests;
 
 public sealed class CelSqlQueryTranslatorTests
 {
-    public static IEnumerable<object[]> AllDialects =>
-    [
+    public static IEnumerable<object[]> AllDialects
+    => [
         [CelQueryDialects.Cosmos],
         [CelQueryDialects.PostgresJsonb],
         [CelQueryDialects.SqlServer],

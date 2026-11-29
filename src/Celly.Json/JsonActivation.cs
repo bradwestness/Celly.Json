@@ -129,10 +129,26 @@ public sealed class JsonElementActivation : IActivation
     {
         switch (_cacheCount)
         {
-            case 0: _k0 = name; _v0 = value; _cacheCount = 1; break;
-            case 1: _k1 = name; _v1 = value; _cacheCount = 2; break;
-            case 2: _k2 = name; _v2 = value; _cacheCount = 3; break;
-            case 3: _k3 = name; _v3 = value; _cacheCount = 4; break;
+            case 0:
+                _k0 = name;
+                _v0 = value;
+                _cacheCount = 1;
+                break;
+            case 1:
+                _k1 = name;
+                _v1 = value;
+                _cacheCount = 2;
+                break;
+            case 2:
+                _k2 = name;
+                _v2 = value;
+                _cacheCount = 3;
+                break;
+            case 3:
+                _k3 = name;
+                _v3 = value;
+                _cacheCount = 4;
+                break;
         }
     }
 }
@@ -219,10 +235,26 @@ public sealed class JsonNodeActivation : IActivation
             value = JsonNodeConverter.ToCelValue(prop, _options);
             switch (_cacheCount)
             {
-                case 0: _k0 = name; _v0 = value; _cacheCount = 1; break;
-                case 1: _k1 = name; _v1 = value; _cacheCount = 2; break;
-                case 2: _k2 = name; _v2 = value; _cacheCount = 3; break;
-                case 3: _k3 = name; _v3 = value; _cacheCount = 4; break;
+                case 0:
+                    _k0 = name;
+                    _v0 = value;
+                    _cacheCount = 1;
+                    break;
+                case 1:
+                    _k1 = name;
+                    _v1 = value;
+                    _cacheCount = 2;
+                    break;
+                case 2:
+                    _k2 = name;
+                    _v2 = value;
+                    _cacheCount = 3;
+                    break;
+                case 3:
+                    _k3 = name;
+                    _v3 = value;
+                    _cacheCount = 4;
+                    break;
             }
 
             return true;

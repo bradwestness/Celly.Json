@@ -18,8 +18,8 @@ public static class JsonSchemaEnv
 
     [RequiresUnreferencedCode("Uses DefaultJsonTypeInfoResolver for reflection-based JSON Schema export.")]
     [RequiresDynamicCode("Uses DefaultJsonTypeInfoResolver for reflection-based JSON Schema export.")]
-    private static JsonSerializerOptions GetDefaultExportOptions() =>
-        s_defaultExportOptions ??= new JsonSerializerOptions
+    private static JsonSerializerOptions GetDefaultExportOptions()
+        => s_defaultExportOptions ??= new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             TypeInfoResolver = new DefaultJsonTypeInfoResolver(),

@@ -12,8 +12,8 @@ internal static class QueryTestDataset
         ("4", """{"id":"4","user":{"name":"Diana","age":28,"active":true,"roles":["admin"]},"tier":"pro","score":88.5,"items":[{"sku":"F6","price":30,"qty":3}]}"""),
     ];
 
-    public static IEnumerable<object[]> Expressions =>
-    [
+    public static IEnumerable<object[]> Expressions
+    => [
         ["user.age >= 18 && user.active"],
         ["'admin' in user.roles"],
         ["has(user.email)"],

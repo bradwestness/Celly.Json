@@ -334,7 +334,11 @@ public static class CelSqlQueryTranslator
                 sb.Append('(').Append(leftSql).Append(" IN (");
                 for (int i = 0; i < list.Elements.Count; i++)
                 {
-                    if (i > 0) sb.Append(", ");
+                    if (i > 0)
+                    {
+                        sb.Append(", ");
+                    }
+
                     sb.Append(TranslateExpr(list.Elements[i], elemKind));
                 }
 

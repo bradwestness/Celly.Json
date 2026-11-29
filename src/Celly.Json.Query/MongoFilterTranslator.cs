@@ -39,6 +39,7 @@ public static class MongoFilterTranslator
             t_buffer = buffer;
         }
     }
+
     /// <summary>
     /// Parses (and optionally checks) a CEL expression and translates it into a MongoDB JSON filter string.
     /// </summary>

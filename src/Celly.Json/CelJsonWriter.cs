@@ -40,6 +40,7 @@ public static class CelJsonWriter
             t_buffer = buffer;
         }
     }
+
     /// <summary>
     /// Writes a <see cref="CelValue"/> directly to a <see cref="Utf8JsonWriter"/>.
     /// </summary>
