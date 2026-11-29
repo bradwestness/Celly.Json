@@ -17,6 +17,7 @@ dotnet add package Celly.Json.Query
 | **SQL Server 2022+ (`JSON` / `NVARCHAR`)** | `CelQueryDialects.SqlServer` | Parameterized `JSON_VALUE` / `OPENJSON` SQL |
 | **SQLite (`json1`)** | `CelQueryDialects.Sqlite` | Parameterized `json_extract` / `json_each` SQL |
 | **MongoDB** | `MongoFilterTranslator` | MongoDB Extended JSON filter document |
+| **EF Core / `IQueryable<T>` (LINQ)** | `CelLinqExpressionTranslator` / `.WhereCel(...)` | Strongly-typed `Expression<Func<T, bool>>` (EF Core, `ToJson()`, Cosmos/Mongo LINQ, LINQ-to-Objects) |
 | **Custom SQL Dialect** | Implement `ICelQueryDialect` | Any JSON-capable SQL database |
 
 ---
@@ -71,3 +72,26 @@ string filterJson = MongoFilterTranslator.Translate(
 ```
 
 Pass `filterJson` directly to `new JsonFilterDefinition<BsonDocument>(filterJson)` in `MongoDB.Driver` (or any MongoDB client).
+
+---
+
+## Translating CEL to Entity Framework Core & `IQueryable<T>` LINQ
+
+Translate CEL expressions into strongly-typed `Expression<Func<T, bool>>` trees with zero ORM dependencies — works with EF Core (relational tables, navigation collections, and `OwnsOne(...).ToJson()` JSON columns), Cosmos LINQ, MongoDB LINQ, Marten, and LINQ-to-Objects:
+
+```csharp
+using Celly.Json.Query;
+
+// Extension method on any IQueryable<T>
+var matchingOrders = await dbContext.Orders
+    .WhereCel("user.age >= 18 && user.active && items.exists(i, i.price >= 50 && i.qty > 0)")
+    .ToListAsync();
+
+// Or get the compiled Expression<Func<Order, bool>> directly:
+Expression<Func<Order, bool>> predicate =
+    CelLinqExpressionTranslator.Translate<Order>("tier in ['pro', 'enterprise'] && total >= 100");
+```
+
+- Property binding matches `[JsonPropertyName]` attributes first, then falls back to case-insensitive CLR property names.
+- Automatically aligns CEL `int64` / `double` literals with C# `int`, `decimal`, `double`, and `Nullable<T>` properties so EF Core generates index-friendly SQL.
+- Annotated with `[RequiresUnreferencedCode]` / `[RequiresDynamicCode]` so `CelSqlQueryTranslator` and `MongoFilterTranslator` remain 100% NativeAOT-clean.
