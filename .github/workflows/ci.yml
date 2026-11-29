@@ -40,6 +40,39 @@ jobs:
       - name: Unit Tests
         run: dotnet test --configuration Release --no-build --filter "Category!=Integration" --verbosity normal
 
+      - name: Enforce Coverage Floor (>= 80% Lines per Package)
+        shell: bash
+        run: |
+          dotnet test -f net10.0 --filter "Category!=Integration" --collect:"XPlat Code Coverage" --results-directory ./TestResults/coverage
+          python3 - << 'EOF'
+          import glob, sys, xml.etree.ElementTree as ET
+
+          thresholds = {
+              "Celly.Json": 80.0,
+              "Celly.Json.AspNetCore": 80.0,
+              "Celly.Json.Query": 80.0,
+          }
+          best = {}
+          for f in glob.glob("./TestResults/coverage/**/coverage.cobertura.xml", recursive=True):
+              root = ET.parse(f).getroot()
+              for pkg in root.findall(".//package"):
+                  name = pkg.get("name")
+                  lr = float(pkg.get("line-rate", 0)) * 100.0
+                  if name in thresholds and (name not in best or lr > best[name]):
+                      best[name] = lr
+
+          failed = False
+          for pkg, floor in thresholds.items():
+              actual = best.get(pkg, 0.0)
+              status = "PASS" if actual >= floor else "FAIL"
+              print(f"[{status}] {pkg}: {actual:.1f}% lines (floor: {floor:.1f}%)")
+              if actual < floor:
+                  failed = True
+
+          if failed:
+              sys.exit(1)
+          EOF
+
       - name: Pack
         run: |
           dotnet pack src/Celly.Json/Celly.Json.csproj --configuration Release --no-build --output ./artifacts

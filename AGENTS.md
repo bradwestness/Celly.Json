@@ -26,6 +26,7 @@ Guidance for AI agents and contributors working in this repository.
 3. **NativeAOT & Trimming:** Both libraries enable `IsAotCompatible`, `IsTrimmable`, `EnableAotAnalyzer`, and `EnableTrimAnalyzer`. Keep all hot paths and default APIs AOT-safe; annotate any reflection-based convenience overloads with `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, and provide AOT-safe `JsonTypeInfo<T>` equivalents.
 4. **Multi-targeting & `.NET 11` Runtime Async:** All projects inherit `<TargetFrameworks>net10.0;net11.0</TargetFrameworks>` from root `Directory.Build.props`. `net11.0` builds automatically enable `<Features>$(Features);runtime-async=on</Features>`.
 5. **Strict build quality:** `TreatWarningsAsErrors`, `Nullable`, `AnalysisLevel=latest-recommended`, `EnforceCodeStyleInBuild`, and `GenerateDocumentationFile` (on `src/`) are all enforced. Every public API must have XML doc comments.
+6. **Test coverage floor:** CI enforces a minimum **80% line coverage** per package (`Celly.Json`, `Celly.Json.AspNetCore`, `Celly.Json.Query`) on unit tests (`--filter "Category!=Integration"`). New features or bug fixes must include unit tests keeping every package at or above the 80% floor.
 
 ## Documentation Rules
 
