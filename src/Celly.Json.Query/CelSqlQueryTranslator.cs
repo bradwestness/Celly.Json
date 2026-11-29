@@ -64,6 +64,61 @@ public static class CelSqlQueryTranslator
         return new CelSqlQuery(sql, ctx.Parameters);
     }
 
+    /// <summary>
+    /// Translates a comma-separated Google AIP-160 style CEL <c>order_by</c> expression
+    /// (e.g., <c>"user.age desc, user.name asc"</c>) into a SQL <c>ORDER BY</c> clause
+    /// (without the leading <c>ORDER BY</c> keyword) for the specified <see cref="ICelQueryDialect"/>.
+    /// </summary>
+    public static string TranslateOrderBy(
+        string orderBy,
+        ICelQueryDialect dialect,
+        CelEnv? env = null,
+        string rootSource = "c",
+        string? stripRootVariable = null)
+    {
+        ArgumentNullException.ThrowIfNull(dialect);
+        ArgumentException.ThrowIfNullOrWhiteSpace(rootSource);
+
+        List<CelOrderByClause> clauses = CelOrderByParser.Parse(orderBy);
+        CelEnv effectiveEnv = env ?? CelEnv.Default;
+        var sb = new StringBuilder();
+
+        for (int i = 0; i < clauses.Count; i++)
+        {
+            if (i > 0)
+            {
+                sb.Append(", ");
+            }
+
+            CelOrderByClause clause = clauses[i];
+            ParseResult parsed = effectiveEnv.Parse(clause.Expression);
+            if (parsed.HasErrors || parsed.Ast is null)
+            {
+                throw new CelQueryTranslationException($"CEL parse error in order-by clause '{clause.Expression}': {string.Join("; ", parsed.Issues)}");
+            }
+
+            if (env is not null && env.Settings.Declarations.Count > 0)
+            {
+                var check = env.Check(parsed.Ast);
+                if (check.HasErrors)
+                {
+                    throw new CelQueryTranslationException($"CEL type check error in order-by clause '{clause.Expression}': {string.Join("; ", check.Issues)}");
+                }
+            }
+
+            var ctx = new TranslationContext(parsed.Ast, dialect, rootSource, stripRootVariable);
+            string keySql = ctx.TranslateExpr(parsed.Ast.Expr, CelQueryValueKind.Unknown);
+            if (ctx.Parameters.Count > 0)
+            {
+                throw new CelQueryTranslationException($"Parameterized literals are not supported in SQL ORDER BY clause '{clause.Expression}'.");
+            }
+
+            sb.Append(keySql).Append(clause.Descending ? " DESC" : " ASC");
+        }
+
+        return sb.ToString();
+    }
+
     private sealed class TranslationContext(
         CelAbstractSyntax ast,
         ICelQueryDialect dialect,
@@ -328,8 +383,25 @@ public static class CelSqlQueryTranslator
                     return _dialect.FormatBooleanLiteral(false);
                 }
 
-                CelQueryValueKind elemKind = InferFromExpr(list.Elements[0]);
+                bool hasTypedArray = TryBuildTypedArray(list.Elements, out object? typedArray, out CelQueryValueKind elemKind);
+                if (!hasTypedArray)
+                {
+                    elemKind = InferFromExpr(list.Elements[0]);
+                }
+
                 string leftSql = TranslateExpr(needle, elemKind);
+
+                if (hasTypedArray)
+                {
+                    string paramName = _dialect.FormatParameterName(Parameters.Count);
+                    string? anySql = _dialect.FormatInArrayParameter(leftSql, paramName, elemKind);
+                    if (anySql is not null)
+                    {
+                        Parameters.Add(new CelQueryParameter(paramName, typedArray));
+                        return anySql;
+                    }
+                }
+
                 var sb = new StringBuilder();
                 sb.Append('(').Append(leftSql).Append(" IN (");
                 for (int i = 0; i < list.Elements.Count; i++)
@@ -464,6 +536,110 @@ public static class CelSqlQueryTranslator
 
                 default:
                     source = string.Empty;
+                    return false;
+            }
+        }
+
+        private static bool TryBuildTypedArray(
+            IReadOnlyList<Expr> elements,
+            out object? typedArray,
+            out CelQueryValueKind elementKind)
+        {
+            typedArray = null;
+            elementKind = CelQueryValueKind.Unknown;
+
+            if (elements.Count == 0 || elements[0] is not ConstExpr first)
+            {
+                return false;
+            }
+
+            switch (first.Value.Kind)
+            {
+                case ConstantKind.String:
+                    {
+                        string[] arr = new string[elements.Count];
+                        for (int i = 0; i < elements.Count; i++)
+                        {
+                            if (elements[i] is not ConstExpr { Value.Kind: ConstantKind.String } c)
+                            {
+                                return false;
+                            }
+
+                            arr[i] = c.Value.StringValue;
+                        }
+
+                        typedArray = arr;
+                        elementKind = CelQueryValueKind.Text;
+                        return true;
+                    }
+
+                case ConstantKind.Bool:
+                    {
+                        bool[] arr = new bool[elements.Count];
+                        for (int i = 0; i < elements.Count; i++)
+                        {
+                            if (elements[i] is not ConstExpr { Value.Kind: ConstantKind.Bool } c)
+                            {
+                                return false;
+                            }
+
+                            arr[i] = c.Value.BoolValue;
+                        }
+
+                        typedArray = arr;
+                        elementKind = CelQueryValueKind.Boolean;
+                        return true;
+                    }
+
+                case ConstantKind.Int:
+                case ConstantKind.Double:
+                    {
+                        bool hasDouble = false;
+                        for (int i = 0; i < elements.Count; i++)
+                        {
+                            if (elements[i] is not ConstExpr c)
+                            {
+                                return false;
+                            }
+
+                            if (c.Value.Kind == ConstantKind.Double)
+                            {
+                                hasDouble = true;
+                            }
+                            else if (c.Value.Kind != ConstantKind.Int)
+                            {
+                                return false;
+                            }
+                        }
+
+                        if (hasDouble)
+                        {
+                            double[] arr = new double[elements.Count];
+                            for (int i = 0; i < elements.Count; i++)
+                            {
+                                CelConstant v = ((ConstExpr)elements[i]).Value;
+                                arr[i] = v.Kind == ConstantKind.Double ? v.DoubleValue : v.IntValue;
+                            }
+
+                            typedArray = arr;
+                            elementKind = CelQueryValueKind.Number;
+                            return true;
+                        }
+                        else
+                        {
+                            long[] arr = new long[elements.Count];
+                            for (int i = 0; i < elements.Count; i++)
+                            {
+                                arr[i] = ((ConstExpr)elements[i]).Value.IntValue;
+                            }
+
+                            typedArray = arr;
+                            elementKind = CelQueryValueKind.Integer;
+                            return true;
+                        }
+                    }
+
+                default:
                     return false;
             }
         }

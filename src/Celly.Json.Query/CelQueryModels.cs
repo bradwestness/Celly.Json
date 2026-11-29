@@ -43,6 +43,15 @@ public sealed class CelSqlQuery
         ArgumentException.ThrowIfNullOrWhiteSpace(selectList);
         return $"SELECT {selectList} FROM {fromClause} WHERE {WhereClause}";
     }
+
+    /// <summary>
+    /// Formats a full <c>SELECT</c> statement using <see cref="WhereClause"/> and an optional <c>ORDER BY</c> clause.
+    /// </summary>
+    public string ToSelectSql(string fromClause, string selectList, string? orderByClause)
+    {
+        string sql = ToSelectSql(fromClause, selectList);
+        return string.IsNullOrWhiteSpace(orderByClause) ? sql : $"{sql} ORDER BY {orderByClause}";
+    }
 }
 
 /// <summary>
@@ -55,6 +64,14 @@ public sealed class CelQueryTranslationException : InvalidOperationException
     /// </summary>
     public CelQueryTranslationException(string message)
         : base(message)
+    {
+    }
+
+    /// <summary>
+    /// Creates a new <see cref="CelQueryTranslationException"/> with an inner exception.
+    /// </summary>
+    public CelQueryTranslationException(string message, Exception? innerException)
+        : base(message, innerException)
     {
     }
 }

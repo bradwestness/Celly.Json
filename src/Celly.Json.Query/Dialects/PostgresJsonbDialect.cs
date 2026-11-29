@@ -56,6 +56,10 @@ public sealed class PostgresJsonbDialect : ICelQueryDialect
     }
 
     /// <inheritdoc />
+    public string? FormatInArrayParameter(string leftSql, string arrayParamSql, CelQueryValueKind elementKind)
+        => $"({leftSql} = ANY({arrayParamSql}))";
+
+    /// <inheritdoc />
     public string FormatStringStartsWith(string targetSql, string prefixParamSql)
         => $"starts_with({targetSql}, {prefixParamSql})";
 

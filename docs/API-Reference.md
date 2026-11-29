@@ -53,7 +53,7 @@ All public types live in the `Celly.Json` namespace.
 | :--- | :--- |
 | `JsonSchemaEnv.Create(...)` | Creates a statically type-checked `CelEnv` from a JSON Schema string, `JsonElement`, `JsonTypeInfo<T>` (AOT-safe), or `T`. |
 | `JsonSchemaEnv.CreateForVariable(...)` | Same as `Create`, binding the schema to a single named CEL variable. |
-| `JsonSchemaTypeProvider` | `ITypeProvider` compiled from JSON Schema. Exposes `RootType`, `RootDeclarations`, `CostEstimator`, and `CreateJsonOptions(...)`. |
+| `JsonSchemaTypeProvider` | `ITypeProvider` compiled from JSON Schema (`FromJson`, `FromSchema`, or AOT-safe `FromTypeInfo<T>`). Exposes `RootType`, `RootDeclarations`, `CostEstimator`, and `CreateJsonOptions(...)`. |
 | `JsonSchemaCostEstimator` | `ICostEstimator` populated from JSON Schema `maxLength`/`maxItems`/`maxProperties` bounds. Supports `.ForVariable(string)`. |
 
 ---

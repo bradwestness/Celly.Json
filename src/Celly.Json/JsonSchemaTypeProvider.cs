@@ -1,4 +1,7 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Schema;
+using System.Text.Json.Serialization.Metadata;
 using Celly.Checking;
 using Celly.Providers;
 using Celly.Types;
@@ -75,6 +78,24 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
             PropertyNameComparison = src.PropertyNameComparison,
             FieldFormats = _fieldFormats,
         };
+    }
+
+    /// <summary>
+    /// NativeAOT-safe factory that exports a JSON Schema from a <see cref="JsonTypeInfo{T}"/>
+    /// (typically from a <see cref="System.Text.Json.Serialization.JsonSerializerContext"/>) and compiles it
+    /// into a <see cref="JsonSchemaTypeProvider"/>.
+    /// </summary>
+    public static JsonSchemaTypeProvider FromTypeInfo<T>(
+        JsonTypeInfo<T> typeInfo,
+        CelJsonOptions? jsonOptions = null,
+        JsonSchemaOptions? schemaOptions = null,
+        ITypeProvider? fallback = null,
+        JsonSchemaExporterOptions? exporterOptions = null)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        JsonNode schemaNode = JsonSchemaExporter.GetJsonSchemaAsNode(typeInfo, exporterOptions);
+        using JsonDocument doc = JsonDocument.Parse(schemaNode.ToJsonString());
+        return FromSchema(doc.RootElement, jsonOptions, schemaOptions, fallback);
     }
 
     /// <summary>

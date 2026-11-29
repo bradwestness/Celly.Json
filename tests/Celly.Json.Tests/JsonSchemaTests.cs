@@ -1,9 +1,18 @@
 using System.Text.Json;
+using System.Text.Json.Schema;
+using System.Text.Json.Serialization;
 using Celly.Checking;
 using Celly.Parsing;
 using Celly.Values;
 
 namespace Celly.Json.Tests;
+
+internal sealed record AotCustomerDto(int Id, string Name, bool Active, List<string> Roles);
+internal sealed record AotInvoiceDto(AotCustomerDto Customer, double Total);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(AotInvoiceDto))]
+internal sealed partial class SchemaTestJsonContext : JsonSerializerContext;
 
 public sealed class JsonSchemaTests
 {
@@ -339,5 +348,30 @@ public sealed class JsonSchemaTests
         CelEnv varEnv = JsonSchemaEnv.CreateForVariable("inv", typeInfo);
         Assert.False(varEnv.Check(varEnv.Parse("inv.customer.name == 'Ada'").Ast!).HasErrors);
         Assert.True(varEnv.Check(varEnv.Parse("inv.customer.id == 'bad'").Ast!).HasErrors);
+    }
+
+    [Fact]
+    public void SourceGeneratedJsonTypeInfo_SupportsEnvAndTypeProviderWithoutReflection()
+    {
+        CelEnv rootEnv = JsonSchemaEnv.Create(SchemaTestJsonContext.Default.AotInvoiceDto);
+        ParseResult parsed = rootEnv.Parse("customer.active && customer.id == 7 && total >= 100.0 && 'vip' in customer.roles");
+        Assert.False(rootEnv.Check(parsed.Ast!).HasErrors);
+        Assert.True(rootEnv.Check(rootEnv.Parse("customer.nonExistent == 1").Ast!).HasErrors);
+
+        string json = JsonSerializer.Serialize(
+            new AotInvoiceDto(new AotCustomerDto(7, "Ada", true, ["vip"]), 149.99),
+            SchemaTestJsonContext.Default.AotInvoiceDto);
+        Assert.True(rootEnv.Program(parsed.Ast!).EvalJsonBool(json));
+
+        CelEnv varEnv = JsonSchemaEnv.CreateForVariable("inv", SchemaTestJsonContext.Default.AotInvoiceDto);
+        Assert.False(varEnv.Check(varEnv.Parse("inv.customer.name == 'Ada'").Ast!).HasErrors);
+        Assert.True(varEnv.Check(varEnv.Parse("inv.customer.id == 'bad'").Ast!).HasErrors);
+
+        JsonSchemaTypeProvider provider = JsonSchemaTypeProvider.FromTypeInfo(
+            SchemaTestJsonContext.Default.AotInvoiceDto,
+            exporterOptions: new JsonSchemaExporterOptions { TreatNullObliviousAsNonNullable = true });
+        Assert.Equal(2, provider.RootDeclarations.Count);
+        Assert.NotNull(provider.CostEstimator);
+        Assert.NotNull(provider.CreateJsonOptions());
     }
 }

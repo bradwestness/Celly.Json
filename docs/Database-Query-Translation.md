@@ -51,6 +51,8 @@ CelSqlQuery mssql = CelSqlQueryTranslator.Translate(expr, CelQueryDialects.SqlSe
 CelSqlQuery sqlite = CelSqlQueryTranslator.Translate(expr, CelQueryDialects.Sqlite, rootSource: "doc");
 ```
 
+In `PostgresJsonbDialect`, homogeneous constant `in [...]` list literals (such as `tier in ['pro', 'enterprise']` or `age in [18, 25, 32]`) are translated to a single typed array parameter (`= ANY(@p0)` with `string[]`, `long[]`, `double[]`, or `bool[]`) for better PostgreSQL query-plan caching and fewer parameters.
+
 ### Combining with `JsonSchemaEnv`
 
 Pass a schema-backed `CelEnv` to `Translate(...)` to validate field paths and resolve ambiguous functions (`size(string)` vs. `size(array)`, `'k' in map` vs. `v in array`) before hitting your database:
@@ -82,10 +84,20 @@ Translate CEL expressions into strongly-typed `Expression<Func<T, bool>>` trees 
 ```csharp
 using Celly.Json.Query;
 
-// Extension method on any IQueryable<T>
+// Extension methods on any IQueryable<T> (AIP-160 style filtering + sorting)
 var matchingOrders = await dbContext.Orders
     .WhereCel("user.age >= 18 && user.active && items.exists(i, i.price >= 50 && i.qty > 0)")
+    .OrderByCel("total desc, user.age asc")
     .ToListAsync();
+
+// Or chain OrderByDescendingCel / ThenByCel / ThenByDescendingCel:
+var sorted = dbContext.Orders
+    .OrderByDescendingCel("total")
+    .ThenByCel("user.name");
+
+// SQL ORDER BY translation pairs with CelSqlQuery.ToSelectSql:
+string orderBySql = CelSqlQueryTranslator.TranslateOrderBy("user.age desc, user.name asc", CelQueryDialects.PostgresJsonb, env, rootSource: "doc");
+string fullSql = pg.ToSelectSql("docs", "id", orderBySql);
 
 // Or get the compiled Expression<Func<Order, bool>> directly:
 Expression<Func<Order, bool>> predicate =
@@ -93,5 +105,5 @@ Expression<Func<Order, bool>> predicate =
 ```
 
 - Property binding matches `[JsonPropertyName]` attributes first, then falls back to case-insensitive CLR property names.
-- Automatically aligns CEL `int64` / `double` literals with C# `int`, `decimal`, `double`, and `Nullable<T>` properties so EF Core generates index-friendly SQL.
+- Automatically aligns CEL literals with C# `int`, `decimal`, `double`, `Enum` (by string name or numeric value), `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `timestamp(...)`, and `Nullable<T>` properties so EF Core generates index-friendly SQL.
 - Annotated with `[RequiresUnreferencedCode]` / `[RequiresDynamicCode]` so `CelSqlQueryTranslator` and `MongoFilterTranslator` remain 100% NativeAOT-clean.

@@ -80,4 +80,31 @@ public sealed class SqliteJsonDialectTests : IDisposable
 
         Assert.Equal(expectedIds, actualIds);
     }
+
+    [Fact]
+    public void LiveSqliteQuery_TranslateOrderBy_SortsResultsCorrectly()
+    {
+        CelSqlQuery query = CelSqlQueryTranslator.Translate("user.active", CelQueryDialects.Sqlite, rootSource: "doc");
+        string orderBy = CelSqlQueryTranslator.TranslateOrderBy("tier asc, user.age desc", CelQueryDialects.Sqlite, rootSource: "doc");
+
+        using SqliteCommand cmd = _conn.CreateCommand();
+        cmd.CommandText = query.ToSelectSql("docs", "id", orderBy);
+        foreach (CelQueryParameter p in query.Parameters)
+        {
+            cmd.Parameters.AddWithValue(p.Name, p.Value ?? DBNull.Value);
+        }
+
+        List<string> actualIds = [];
+        using SqliteDataReader reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            actualIds.Add(reader.GetString(0));
+        }
+
+        // Active docs: 1 (enterprise, 32), 2 (free, 17), 4 (pro, 28) -> ordered by tier ASC: 1, 2, 4
+        Assert.Equal(["1", "2", "4"], actualIds);
+
+        // Null/empty orderByClause in ToSelectSql omits ORDER BY
+        Assert.DoesNotContain("ORDER BY", query.ToSelectSql("docs", "id", null), StringComparison.Ordinal);
+    }
 }

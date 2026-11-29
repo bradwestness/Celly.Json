@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.Json.Serialization;
@@ -44,6 +45,7 @@ public static class CelLinqExpressionTranslator
 
     private static readonly ConcurrentDictionary<Type, TypeMetadata> s_typeCache = new();
     private static readonly ConcurrentDictionary<Type, ElementMethods> s_elementMethodsCache = new();
+    private static readonly ConcurrentDictionary<(Type SourceType, Type KeyType), OrderByMethods> s_orderByMethodsCache = new();
 
     /// <summary>
     /// Parses (and optionally type-checks) a CEL expression and translates it into a LINQ predicate
@@ -56,25 +58,8 @@ public static class CelLinqExpressionTranslator
         CelEnv? env = null,
         string? stripRootVariable = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(expression);
-
-        CelEnv effectiveEnv = env ?? CelEnv.Default;
-        ParseResult parsed = effectiveEnv.Parse(expression);
-        if (parsed.HasErrors || parsed.Ast is null)
-        {
-            throw new CelQueryTranslationException($"CEL parse error: {string.Join("; ", parsed.Issues)}");
-        }
-
-        if (env is not null && env.Settings.Declarations.Count > 0)
-        {
-            var check = env.Check(parsed.Ast);
-            if (check.HasErrors)
-            {
-                throw new CelQueryTranslationException($"CEL type check error: {string.Join("; ", check.Issues)}");
-            }
-        }
-
-        return Translate<T>(parsed.Ast, stripRootVariable);
+        CelAbstractSyntax ast = ParseAndCheck(expression, env);
+        return Translate<T>(ast, stripRootVariable);
     }
 
     /// <summary>
@@ -94,6 +79,40 @@ public static class CelLinqExpressionTranslator
         Expression body = ctx.TranslateExpr(ast.Expr);
         body = EnsureBoolean(body);
         return Expression.Lambda<Func<T, bool>>(body, rootParam);
+    }
+
+    /// <summary>
+    /// Parses (and optionally type-checks) a CEL key expression and translates it into a strongly-typed
+    /// LINQ key-selector <see cref="LambdaExpression"/> (<c>Expression&lt;Func&lt;T, TKey&gt;&gt;</c>).
+    /// </summary>
+    [RequiresUnreferencedCode(AotMessage)]
+    [RequiresDynamicCode(AotMessage)]
+    public static LambdaExpression TranslateKeySelector<T>(
+        string expression,
+        CelEnv? env = null,
+        string? stripRootVariable = null)
+    {
+        CelAbstractSyntax ast = ParseAndCheck(expression, env);
+        return TranslateKeySelector<T>(ast, stripRootVariable);
+    }
+
+    /// <summary>
+    /// Translates a parsed or checked <see cref="CelAbstractSyntax"/> into a strongly-typed
+    /// LINQ key-selector <see cref="LambdaExpression"/> (<c>Expression&lt;Func&lt;T, TKey&gt;&gt;</c>).
+    /// </summary>
+    [RequiresUnreferencedCode(AotMessage)]
+    [RequiresDynamicCode(AotMessage)]
+    public static LambdaExpression TranslateKeySelector<T>(
+        CelAbstractSyntax ast,
+        string? stripRootVariable = null)
+    {
+        ArgumentNullException.ThrowIfNull(ast);
+
+        ParameterExpression rootParam = Expression.Parameter(typeof(T), "x");
+        var ctx = new TranslationContext(rootParam, stripRootVariable);
+        Expression body = ctx.TranslateExpr(ast.Expr);
+        Type delegateType = typeof(Func<,>).MakeGenericType(typeof(T), body.Type);
+        return Expression.Lambda(delegateType, body, rootParam);
     }
 
     /// <summary>
@@ -125,6 +144,163 @@ public static class CelLinqExpressionTranslator
         ArgumentNullException.ThrowIfNull(source);
         Expression<Func<T, bool>> predicate = Translate<T>(ast, stripRootVariable);
         return source.Where(predicate);
+    }
+
+    /// <summary>
+    /// Sorts an <see cref="IQueryable{T}"/> using one or more comma-separated CEL expressions
+    /// with optional <c>asc</c> / <c>desc</c> modifiers (Google AIP-160 style, e.g., <c>"user.age desc, total asc"</c>).
+    /// </summary>
+    [RequiresUnreferencedCode(AotMessage)]
+    [RequiresDynamicCode(AotMessage)]
+    public static IOrderedQueryable<T> OrderByCel<T>(
+        this IQueryable<T> source,
+        string orderBy,
+        CelEnv? env = null,
+        string? stripRootVariable = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        List<CelOrderByClause> clauses = CelOrderByParser.Parse(orderBy);
+
+        IOrderedQueryable<T> ordered = ApplyOrderBy(source, clauses[0].Expression, clauses[0].Descending, isThenBy: false, env, stripRootVariable);
+        for (int i = 1; i < clauses.Count; i++)
+        {
+            ordered = ApplyOrderBy(ordered, clauses[i].Expression, clauses[i].Descending, isThenBy: true, env, stripRootVariable);
+        }
+
+        return ordered;
+    }
+
+    /// <summary>
+    /// Sorts an <see cref="IQueryable{T}"/> in descending order using a CEL key expression.
+    /// </summary>
+    [RequiresUnreferencedCode(AotMessage)]
+    [RequiresDynamicCode(AotMessage)]
+    public static IOrderedQueryable<T> OrderByDescendingCel<T>(
+        this IQueryable<T> source,
+        string expression,
+        CelEnv? env = null,
+        string? stripRootVariable = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return ApplyOrderBy(source, expression, descending: true, isThenBy: false, env, stripRootVariable);
+    }
+
+    /// <summary>
+    /// Performs a subsequent ordering on an <see cref="IOrderedQueryable{T}"/> using one or more
+    /// comma-separated CEL expressions with optional <c>asc</c> / <c>desc</c> modifiers.
+    /// </summary>
+    [RequiresUnreferencedCode(AotMessage)]
+    [RequiresDynamicCode(AotMessage)]
+    public static IOrderedQueryable<T> ThenByCel<T>(
+        this IOrderedQueryable<T> source,
+        string orderBy,
+        CelEnv? env = null,
+        string? stripRootVariable = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        List<CelOrderByClause> clauses = CelOrderByParser.Parse(orderBy);
+
+        IOrderedQueryable<T> ordered = source;
+        foreach (CelOrderByClause clause in clauses)
+        {
+            ordered = ApplyOrderBy(ordered, clause.Expression, clause.Descending, isThenBy: true, env, stripRootVariable);
+        }
+
+        return ordered;
+    }
+
+    /// <summary>
+    /// Performs a subsequent descending ordering on an <see cref="IOrderedQueryable{T}"/> using a CEL key expression.
+    /// </summary>
+    [RequiresUnreferencedCode(AotMessage)]
+    [RequiresDynamicCode(AotMessage)]
+    public static IOrderedQueryable<T> ThenByDescendingCel<T>(
+        this IOrderedQueryable<T> source,
+        string expression,
+        CelEnv? env = null,
+        string? stripRootVariable = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return ApplyOrderBy(source, expression, descending: true, isThenBy: true, env, stripRootVariable);
+    }
+
+    private static CelAbstractSyntax ParseAndCheck(string expression, CelEnv? env)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expression);
+
+        CelEnv effectiveEnv = env ?? CelEnv.Default;
+        ParseResult parsed = effectiveEnv.Parse(expression);
+        if (parsed.HasErrors || parsed.Ast is null)
+        {
+            throw new CelQueryTranslationException($"CEL parse error: {string.Join("; ", parsed.Issues)}");
+        }
+
+        if (env is not null && env.Settings.Declarations.Count > 0)
+        {
+            var check = env.Check(parsed.Ast);
+            if (check.HasErrors)
+            {
+                throw new CelQueryTranslationException($"CEL type check error: {string.Join("; ", check.Issues)}");
+            }
+        }
+
+        return parsed.Ast;
+    }
+
+    [RequiresUnreferencedCode(AotMessage)]
+    [RequiresDynamicCode(AotMessage)]
+    private static IOrderedQueryable<T> ApplyOrderBy<T>(
+        IQueryable<T> source,
+        string expression,
+        bool descending,
+        bool isThenBy,
+        CelEnv? env,
+        string? stripRootVariable)
+    {
+        LambdaExpression keySelector = TranslateKeySelector<T>(expression, env, stripRootVariable);
+        OrderByMethods methods = s_orderByMethodsCache.GetOrAdd(
+            (typeof(T), keySelector.ReturnType),
+            QueryableOrderByReflection.Build);
+
+        MethodInfo method = (isThenBy, descending) switch
+        {
+            (false, false) => methods.OrderBy,
+            (false, true) => methods.OrderByDescending,
+            (true, false) => methods.ThenBy,
+            (true, true) => methods.ThenByDescending,
+        };
+
+        MethodCallExpression call = Expression.Call(method, source.Expression, Expression.Quote(keySelector));
+        return (IOrderedQueryable<T>)source.Provider.CreateQuery<T>(call);
+    }
+
+    [RequiresUnreferencedCode(AotMessage)]
+    [RequiresDynamicCode(AotMessage)]
+    private static class QueryableOrderByReflection
+    {
+        private static readonly MethodInfo s_orderBy = typeof(Queryable)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == nameof(Queryable.OrderBy) && m.GetParameters().Length == 2);
+
+        private static readonly MethodInfo s_orderByDescending = typeof(Queryable)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == nameof(Queryable.OrderByDescending) && m.GetParameters().Length == 2);
+
+        private static readonly MethodInfo s_thenBy = typeof(Queryable)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == nameof(Queryable.ThenBy) && m.GetParameters().Length == 2);
+
+        private static readonly MethodInfo s_thenByDescending = typeof(Queryable)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == nameof(Queryable.ThenByDescending) && m.GetParameters().Length == 2);
+
+        public static OrderByMethods Build((Type SourceType, Type KeyType) key) => new()
+        {
+            OrderBy = s_orderBy.MakeGenericMethod(key.SourceType, key.KeyType),
+            OrderByDescending = s_orderByDescending.MakeGenericMethod(key.SourceType, key.KeyType),
+            ThenBy = s_thenBy.MakeGenericMethod(key.SourceType, key.KeyType),
+            ThenByDescending = s_thenByDescending.MakeGenericMethod(key.SourceType, key.KeyType),
+        };
     }
 
     private static Expression EnsureBoolean(Expression expr)
@@ -232,6 +408,20 @@ public static class CelLinqExpressionTranslator
                 Expression right = TranslateExpr(call.Args[1]);
                 (left, right) = AlignTypes(left, right);
 
+                if (fn is "_<_" or "_<=_" or "_>_" or "_>=_")
+                {
+                    Type nonNullType = Nullable.GetUnderlyingType(left.Type) ?? left.Type;
+                    if (nonNullType.IsEnum)
+                    {
+                        Type underlying = Enum.GetUnderlyingType(nonNullType);
+                        Type numericType = Nullable.GetUnderlyingType(left.Type) is not null
+                            ? typeof(Nullable<>).MakeGenericType(underlying)
+                            : underlying;
+                        left = ConvertToTargetType(left, numericType);
+                        right = ConvertToTargetType(right, numericType);
+                    }
+                }
+
                 return fn switch
                 {
                     "_==_" => Expression.Equal(left, right),
@@ -308,6 +498,20 @@ public static class CelLinqExpressionTranslator
             {
                 Expr targetAst = call.Target ?? (call.Args.Count == 1 ? call.Args[0] : throw new CelQueryTranslationException("Invalid 'size' call."));
                 return TranslateSize(TranslateExpr(targetAst));
+            }
+
+            if (fn == "timestamp" && call.Target is null && call.Args.Count == 1 && call.Args[0] is ConstExpr { Value.Kind: ConstantKind.String } tsConst)
+            {
+                if (!DateTimeOffset.TryParse(
+                        tsConst.Value.StringValue,
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal,
+                        out DateTimeOffset dto))
+                {
+                    throw new CelQueryTranslationException($"Invalid ISO-8601 timestamp literal '{tsConst.Value.StringValue}'.");
+                }
+
+                return Expression.Constant(dto, typeof(DateTimeOffset));
             }
 
             throw new CelQueryTranslationException($"Unsupported CEL function '{fn}' for LINQ translation.");
@@ -512,7 +716,106 @@ public static class CelLinqExpressionTranslator
                 return value;
             }
 
-            return Convert.ChangeType(value, nonNullTarget, System.Globalization.CultureInfo.InvariantCulture);
+            if (nonNullTarget.IsEnum)
+            {
+                if (value is string enumStr)
+                {
+                    if (Enum.TryParse(nonNullTarget, enumStr, ignoreCase: true, out object? parsed))
+                    {
+                        return parsed;
+                    }
+
+                    throw new CelQueryTranslationException($"Cannot convert string '{enumStr}' to enum '{nonNullTarget.Name}'.");
+                }
+
+                Type underlying = Enum.GetUnderlyingType(nonNullTarget);
+                try
+                {
+                    object numeric = Convert.ChangeType(value, underlying, CultureInfo.InvariantCulture);
+                    return Enum.ToObject(nonNullTarget, numeric);
+                }
+                catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
+                {
+                    throw new CelQueryTranslationException($"Cannot convert value '{value}' to enum '{nonNullTarget.Name}'.", ex);
+                }
+            }
+
+            if (nonNullTarget == typeof(Guid))
+            {
+                if (value is string guidStr && Guid.TryParse(guidStr, out Guid guid))
+                {
+                    return guid;
+                }
+
+                throw new CelQueryTranslationException($"Cannot convert value '{value}' to Guid.");
+            }
+
+            if (nonNullTarget == typeof(DateTimeOffset))
+            {
+                if (value is DateTime dt)
+                {
+                    return new DateTimeOffset(dt);
+                }
+
+                if (value is string dtoStr && DateTimeOffset.TryParse(
+                        dtoStr,
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal,
+                        out DateTimeOffset dto))
+                {
+                    return dto;
+                }
+
+                throw new CelQueryTranslationException($"Cannot convert value '{value}' to DateTimeOffset.");
+            }
+
+            if (nonNullTarget == typeof(DateTime))
+            {
+                if (value is DateTimeOffset dto)
+                {
+                    return dto.UtcDateTime;
+                }
+
+                if (value is string dtStr && DateTime.TryParse(
+                        dtStr,
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                        out DateTime dt))
+                {
+                    return dt;
+                }
+
+                throw new CelQueryTranslationException($"Cannot convert value '{value}' to DateTime.");
+            }
+
+            if (nonNullTarget == typeof(DateOnly))
+            {
+                if (value is string dateStr && DateOnly.TryParse(dateStr, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+                {
+                    return date;
+                }
+
+                throw new CelQueryTranslationException($"Cannot convert value '{value}' to DateOnly.");
+            }
+
+            if (nonNullTarget == typeof(TimeOnly))
+            {
+                if (value is string timeStr && TimeOnly.TryParse(timeStr, CultureInfo.InvariantCulture, DateTimeStyles.None, out TimeOnly time))
+                {
+                    return time;
+                }
+
+                throw new CelQueryTranslationException($"Cannot convert value '{value}' to TimeOnly.");
+            }
+
+            try
+            {
+                return Convert.ChangeType(value, nonNullTarget, CultureInfo.InvariantCulture);
+            }
+            catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
+            {
+                throw new CelQueryTranslationException($"Cannot convert value '{value}' to '{nonNullTarget.Name}'.", ex);
+            }
         }
 
         private static object? ExtractConstantObject(CelConstant c) => c.Kind switch
@@ -647,5 +950,13 @@ public static class CelLinqExpressionTranslator
         public required MethodInfo AnyMethod { get; init; }
         public required MethodInfo AllMethod { get; init; }
         public required MethodInfo CountMethod { get; init; }
+    }
+
+    private sealed class OrderByMethods
+    {
+        public required MethodInfo OrderBy { get; init; }
+        public required MethodInfo OrderByDescending { get; init; }
+        public required MethodInfo ThenBy { get; init; }
+        public required MethodInfo ThenByDescending { get; init; }
     }
 }

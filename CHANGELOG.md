@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-29
+
+### Added
+- NativeAOT-safe `JsonSchemaTypeProvider.FromTypeInfo<T>(JsonTypeInfo<T>, ...)` overload in `Celly.Json`.
+- Rich scalar coercion in `CelLinqExpressionTranslator` (`Celly.Json.Query`) supporting `Enum` (case-insensitive string names, numeric values, and relational ordering), `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, and `timestamp(...)` literals (including nullable variants and `in [...]` lists).
+- `ICelQueryDialect.FormatInArrayParameter(...)` and PostgreSQL `= ANY(@p0)` single-parameter typed array translation in `PostgresJsonbDialect` for homogeneous constant `in [...]` list literals.
+- AIP-160 style ordering in `Celly.Json.Query`: `OrderByCel(...)`, `OrderByDescendingCel(...)`, `ThenByCel(...)`, `ThenByDescendingCel(...)`, and `TranslateKeySelector<T>(...)` for `IQueryable<T>`, plus `CelSqlQueryTranslator.TranslateOrderBy(...)` and `CelSqlQuery.ToSelectSql(..., orderByClause)` for SQL dialects.
+
 ## [1.1.1] - 2026-11-29
 
 ### Added
@@ -62,7 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - JSON Schema static type-checking (`JsonSchemaEnv`, `JsonSchemaEnv.Create<T>()`) and schema-driven cost estimation (`JsonSchemaCostEstimator`).
   - `JsonLibrary` (`json.parse` / `json.stringify`), typed evaluation helpers, and NDJSON streaming helpers.
 
-[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/bradwestness/Celly.Json/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/bradwestness/Celly.Json/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/bradwestness/Celly.Json/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/bradwestness/Celly.Json/compare/v1.0.0...v1.0.1

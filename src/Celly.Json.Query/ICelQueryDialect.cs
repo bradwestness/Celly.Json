@@ -47,6 +47,13 @@ public interface ICelQueryDialect
     string FormatArrayContains(string sourceExpression, IReadOnlyList<string> arrayPath, string valueSql, CelQueryValueKind valueKind);
 
     /// <summary>
+    /// Formats a membership check against a single typed array parameter (e.g., PostgreSQL <c>= ANY(@p0)</c>).
+    /// Returns <see langword="null"/> when the dialect does not support single-parameter array membership
+    /// and should fall back to standard <c>IN (@p0, @p1, ...)</c>.
+    /// </summary>
+    string? FormatInArrayParameter(string leftSql, string arrayParamSql, CelQueryValueKind elementKind) => null;
+
+    /// <summary>
     /// Formats a string <c>startsWith</c> check.
     /// </summary>
     string FormatStringStartsWith(string targetSql, string prefixParamSql);
