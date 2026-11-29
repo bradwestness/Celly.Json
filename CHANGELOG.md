@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-11-29
+
+### Added
+- Dedicated package-specific NuGet READMEs for `Celly.Json.AspNetCore` and `Celly.Json.Query`.
+- Keep a Changelog `CHANGELOG.md` (wired into GitHub Releases), `ROADMAP.md`, `CONTRIBUTING.md`, `SECURITY.md`, and pull request template.
+
+### Changed
+- Enforced stricter `.NET` Roslyn formatting and blank-line conventions (`IDE0055`, `IDE2000`–`IDE2006`) in `.editorconfig`.
+
 ## [1.1.0] - 2026-11-29
 
 ### Added
@@ -53,7 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - JSON Schema static type-checking (`JsonSchemaEnv`, `JsonSchemaEnv.Create<T>()`) and schema-driven cost estimation (`JsonSchemaCostEstimator`).
   - `JsonLibrary` (`json.parse` / `json.stringify`), typed evaluation helpers, and NDJSON streaming helpers.
 
-[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/bradwestness/Celly.Json/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/bradwestness/Celly.Json/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/bradwestness/Celly.Json/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/bradwestness/Celly.Json/compare/v0.2.0...v1.0.0
