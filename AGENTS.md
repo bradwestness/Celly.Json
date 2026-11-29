@@ -4,21 +4,24 @@ Guidance for AI agents and contributors working in this repository.
 
 ## Project Overview
 
-`Celly.Json` is a high-performance, minimal-allocation `System.Text.Json` adapter, JSON Schema static type checker, and result serializer for [Celly](https://github.com/bsidio/celly) (Google Common Expression Language for .NET), plus an ASP.NET Core integration package (`Celly.Json.AspNetCore`).
+`Celly.Json` is a high-performance, minimal-allocation `System.Text.Json` adapter, JSON Schema static type checker, and result serializer for [Celly](https://github.com/bsidio/celly) (Google Common Expression Language for .NET), with companion packages for ASP.NET Core (`Celly.Json.AspNetCore`) and database query translation (`Celly.Json.Query`).
 
 ## Repository Layout
 
 - `src/Celly.Json/` — Core library (`Celly.Json` NuGet package). Depends **only** on `Celly` and the .NET BCL (`System.Text.Json`).
 - `src/Celly.Json.AspNetCore/` — ASP.NET Core integration (`Celly.Json.AspNetCore` NuGet package). Depends **only** on `Celly.Json` and `Microsoft.AspNetCore.App` (`FrameworkReference`).
+- `src/Celly.Json.Query/` — Database query translator (`Celly.Json.Query` NuGet package). Depends **only** on `Celly.Json` — zero database driver dependencies. Translates CEL ASTs into parameterized Cosmos DB, PostgreSQL `jsonb`, SQL Server JSON, SQLite JSON, and MongoDB filter queries.
 - `tests/Celly.Json.Tests/` — xUnit tests for `Celly.Json`, organized as **one test class per subject under test** (e.g., `JsonEvaluationTests`, `JsonSchemaTests`, `JsonSchemaCostEstimatorTests`, `JsonLibraryTests`, `CelJsonWriterTests`, `CelJsonResultExtensionsTests`).
 - `tests/Celly.Json.AspNetCore.Tests/` — xUnit tests for `Celly.Json.AspNetCore`, also one test class per subject (`HttpContextActivationTests`, `CelAuthorizationTests`, `CelEndpointFilterTests`, `CelJsonHttpResultTests`, `CelProgramCacheTests`).
-- `benchmarks/Celly.Json.Benchmarks/` — BenchmarkDotNet suite (`[MemoryDiagnoser]`) comparing `Celly.Json` against naive eager dictionary conversion.
+- `tests/Celly.Json.Query.Tests/` — Fast unit tests and live in-memory SQLite oracle tests for `Celly.Json.Query`, one test class per dialect/translator.
+- `tests/Celly.Json.Query.IntegrationTests/` — Containerized Testcontainers integration tests (`[Trait("Category", "Integration")]`) running CEL expressions against real PostgreSQL 17, SQL Server 2022, MongoDB 8, and Azure Cosmos DB Linux Emulator containers in parallel in CI.
+- `benchmarks/Celly.Json.Benchmarks/` — BenchmarkDotNet suite (`[MemoryDiagnoser]`) covering `Celly.Json`, `Celly.Json.AspNetCore`, and `Celly.Json.Query`.
 - `docs/` — **User-facing, production-grade documentation** published automatically to the GitHub Wiki via `.github/workflows/publish-wiki.yml`.
 - `Directory.Build.props`, `src/Directory.Build.props`, `tests/Directory.Build.props`, `benchmarks/Directory.Build.props`, `Directory.Packages.props` — Shared build settings, multi-targeting (`net10.0;net11.0`), `.NET 11` Runtime Async, NuGet metadata, and Central Package Management.
 
 ## Engineering Invariants
 
-1. **Zero extra third-party dependencies:** Keep `Celly.Json` depending only on `Celly` + BCL, and `Celly.Json.AspNetCore` depending only on `Celly.Json` + `Microsoft.AspNetCore.App`. Never add `Microsoft.*` NuGet `PackageReference`s that could cause `.NET 10` / `.NET 11` version bleed.
+1. **Zero extra third-party dependencies:** Keep `Celly.Json` depending only on `Celly` + BCL, `Celly.Json.AspNetCore` depending only on `Celly.Json` + `Microsoft.AspNetCore.App`, and `Celly.Json.Query` depending only on `Celly.Json` (database drivers belong strictly in `tests/`). Never add `Microsoft.*` NuGet `PackageReference`s to `src/` that could cause `.NET 10` / `.NET 11` version bleed.
 2. **Performance & minimal allocations:**
    - Never eagerly materialize `JsonElement` or `JsonNode` trees into `Dictionary<string, object?>` / `List<object?>`.
    - Prefer `JsonElement.EnumerateArray()` + `JsonElement.ValueEquals(string)` over `JsonElement[index]` (which is $O(N)$ on variable-width JSON arrays) and avoid allocating temporary `string`/`CelValue` wrappers on hot paths.
@@ -61,4 +64,4 @@ dotnet run --project benchmarks/Celly.Json.Benchmarks/Celly.Json.Benchmarks.cspr
 ## Releases
 
 - Releases are automated via `.github/workflows/release.yml` using **NuGet.org OIDC Trusted Publishing** (`NUGET_USER` repository variable).
-- Pushing a SemVer tag (`v0.2.0`, `v1.0.0`, `v1.0.0-preview.1`) verifies formatting, builds, runs all tests on `net10.0` and `net11.0`, packs and pushes both `Celly.Json` and `Celly.Json.AspNetCore` (`.nupkg` + `.snupkg`), and creates a GitHub Release with auto-generated notes.
+- Pushing a SemVer tag (`v1.0.0`, `v1.0.1`, `v1.1.0-preview.1`) verifies formatting, builds, runs all unit tests on `net10.0` and `net11.0`, packs and pushes all three packages (`Celly.Json`, `Celly.Json.AspNetCore`, and `Celly.Json.Query` `.nupkg` + `.snupkg`) in lockstep, and creates a GitHub Release with auto-generated notes.
