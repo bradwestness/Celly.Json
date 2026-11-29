@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using BenchmarkDotNet.Attributes;
 using Celly;
 using Celly.Ast;
@@ -10,6 +11,25 @@ public class QueryTranslationBenchmarks
         "user.age >= 18 && user.active && 'admin' in user.roles && items.exists(i, i.price >= 50 && i.qty > 0)";
 
     private CelAbstractSyntax _ast = null!;
+
+    public sealed class BenchmarkOrder
+    {
+        public BenchmarkUser User { get; set; } = new();
+        public List<BenchmarkItem> Items { get; set; } = [];
+    }
+
+    public sealed class BenchmarkUser
+    {
+        public int Age { get; set; }
+        public bool Active { get; set; }
+        public List<string> Roles { get; set; } = [];
+    }
+
+    public sealed class BenchmarkItem
+    {
+        public decimal Price { get; set; }
+        public int Qty { get; set; }
+    }
 
     [GlobalSetup]
     public void Setup()
@@ -36,6 +56,10 @@ public class QueryTranslationBenchmarks
     [Benchmark]
     public string Translate_MongoFilterJson()
         => MongoFilterTranslator.Translate(_ast);
+
+    [Benchmark]
+    public Expression<Func<BenchmarkOrder, bool>> Translate_LinqExpression()
+        => CelLinqExpressionTranslator.Translate<BenchmarkOrder>(_ast);
 
     [Benchmark]
     public CelSqlQuery EndToEnd_ParseAndCosmosSql()

@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -19,6 +21,7 @@ public static class CelLinqExpressionTranslator
     private const string AotMessage =
         "LINQ expression tree construction uses reflection to bind CLR properties and generic Enumerable methods.";
 
+    private static readonly PropertyInfo s_stringLength = typeof(string).GetProperty(nameof(string.Length))!;
     private static readonly MethodInfo s_stringStartsWith = typeof(string).GetMethod(nameof(string.StartsWith), [typeof(string)])!;
     private static readonly MethodInfo s_stringEndsWith = typeof(string).GetMethod(nameof(string.EndsWith), [typeof(string)])!;
     private static readonly MethodInfo s_stringContains = typeof(string).GetMethod(nameof(string.Contains), [typeof(string)])!;
@@ -38,6 +41,9 @@ public static class CelLinqExpressionTranslator
     private static readonly MethodInfo s_enumerableCount = typeof(Enumerable)
         .GetMethods(BindingFlags.Public | BindingFlags.Static)
         .Single(m => m.Name == nameof(Enumerable.Count) && m.GetParameters().Length == 1);
+
+    private static readonly ConcurrentDictionary<Type, TypeMetadata> s_typeCache = new();
+    private static readonly ConcurrentDictionary<Type, ElementMethods> s_elementMethodsCache = new();
 
     /// <summary>
     /// Parses (and optionally type-checks) a CEL expression and translates it into a LINQ predicate
@@ -319,8 +325,8 @@ public static class CelLinqExpressionTranslator
 
                 Expression needle = TranslateExpr(needleAst);
                 Type elemType = needle.Type;
-                Type listType = typeof(List<>).MakeGenericType(elemType);
-                var list = (IList)Activator.CreateInstance(listType, listExpr.Elements.Count)!;
+                ElementMethods methods = GetElementMethods(elemType);
+                var list = (IList)Activator.CreateInstance(methods.ListType, listExpr.Elements.Count)!;
 
                 foreach (Expr el in listExpr.Elements)
                 {
@@ -333,27 +339,26 @@ public static class CelLinqExpressionTranslator
                     list.Add(ConvertValue(raw, elemType));
                 }
 
-                MethodInfo containsMethod = s_enumerableContains.MakeGenericMethod(elemType);
-                return Expression.Call(containsMethod, Expression.Constant(list, listType), needle);
+                return Expression.Call(methods.ContainsMethod, Expression.Constant(list, methods.ListType), needle);
             }
 
             // Case 2: value in collectionProp -> collectionProp.Contains(value)
             Expression haystack = TranslateExpr(haystackAst);
-            Type collectionElemType = GetEnumerableElementType(haystack.Type)
+            Type collectionElemType = GetTypeMetadata(haystack.Type).EnumerableElementType
                 ?? throw new CelQueryTranslationException($"Cannot translate 'in' over non-enumerable type '{haystack.Type.Name}'.");
 
             Expression needleExpr = TranslateExpr(needleAst);
             needleExpr = ConvertToTargetType(needleExpr, collectionElemType);
 
-            MethodInfo genericContains = s_enumerableContains.MakeGenericMethod(collectionElemType);
-            return Expression.Call(genericContains, haystack, needleExpr);
+            ElementMethods haystackMethods = GetElementMethods(collectionElemType);
+            return Expression.Call(haystackMethods.ContainsMethod, haystack, needleExpr);
         }
 
         private static Expression TranslateSize(Expression target)
         {
             if (target.Type == typeof(string))
             {
-                return Expression.Property(target, nameof(string.Length));
+                return Expression.Property(target, s_stringLength);
             }
 
             if (target.Type.IsArray)
@@ -361,16 +366,15 @@ public static class CelLinqExpressionTranslator
                 return Expression.ArrayLength(target);
             }
 
-            PropertyInfo? countProp = target.Type.GetProperty("Count", BindingFlags.Public | BindingFlags.Instance);
-            if (countProp is not null && countProp.PropertyType == typeof(int))
+            TypeMetadata metadata = GetTypeMetadata(target.Type);
+            if (metadata.CountProperty is not null)
             {
-                return Expression.Property(target, countProp);
+                return Expression.Property(target, metadata.CountProperty);
             }
 
-            Type? elemType = GetEnumerableElementType(target.Type);
-            if (elemType is not null)
+            if (metadata.EnumerableElementType is not null)
             {
-                return Expression.Call(s_enumerableCount.MakeGenericMethod(elemType), target);
+                return Expression.Call(GetElementMethods(metadata.EnumerableElementType).CountMethod, target);
             }
 
             throw new CelQueryTranslationException($"Cannot translate size() on type '{target.Type.Name}'.");
@@ -390,7 +394,7 @@ public static class CelLinqExpressionTranslator
             }
 
             Expression range = TranslateExpr(comp.IterRange);
-            Type elemType = GetEnumerableElementType(range.Type)
+            Type elemType = GetTypeMetadata(range.Type).EnumerableElementType
                 ?? throw new CelQueryTranslationException($"Comprehension target '{range.Type.Name}' is not enumerable.");
 
             var stepCall = (CallExpr)comp.LoopStep;
@@ -406,7 +410,8 @@ public static class CelLinqExpressionTranslator
             {
                 Expression predBody = EnsureBoolean(TranslateExpr(predicateAst));
                 LambdaExpression lambda = Expression.Lambda(predBody, iterParam);
-                MethodInfo method = (isExists ? s_enumerableAny2 : s_enumerableAll).MakeGenericMethod(elemType);
+                ElementMethods methods = GetElementMethods(elemType);
+                MethodInfo method = isExists ? methods.AnyMethod : methods.AllMethod;
                 return Expression.Call(method, range, lambda);
             }
             finally
@@ -425,25 +430,10 @@ public static class CelLinqExpressionTranslator
         private static MemberExpression BindProperty(Expression target, string name)
         {
             Type targetType = target.Type;
-            PropertyInfo[] props = targetType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
-
-            // 1. Prefer exact [JsonPropertyName] match
-            foreach (PropertyInfo p in props)
+            PropertyInfo? prop = GetTypeMetadata(targetType).TryBindProperty(name);
+            if (prop is not null)
             {
-                JsonPropertyNameAttribute? attr = p.GetCustomAttribute<JsonPropertyNameAttribute>();
-                if (attr is not null && string.Equals(attr.Name, name, StringComparison.Ordinal))
-                {
-                    return Expression.Property(target, p);
-                }
-            }
-
-            // 2. Fallback to case-insensitive CLR property name match
-            foreach (PropertyInfo p in props)
-            {
-                if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    return Expression.Property(target, p);
-                }
+                return Expression.Property(target, prop);
             }
 
             throw new CelQueryTranslationException($"Property '{name}' was not found on CLR type '{targetType.Name}'.");
@@ -551,7 +541,59 @@ public static class CelLinqExpressionTranslator
             return isNullable ? typeof(Nullable<>).MakeGenericType(core) : core;
         }
 
-        private static Type? GetEnumerableElementType(Type type)
+        private static TypeMetadata GetTypeMetadata(Type type)
+            => s_typeCache.GetOrAdd(type, static t => BuildTypeMetadata(t));
+
+        private static ElementMethods GetElementMethods(Type elementType)
+            => s_elementMethodsCache.GetOrAdd(elementType, static t => BuildElementMethods(t));
+
+        private static TypeMetadata BuildTypeMetadata(Type type)
+        {
+            PropertyInfo[] props = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            var jsonNamed = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
+            var clrNamed = new Dictionary<string, PropertyInfo>(props.Length, StringComparer.OrdinalIgnoreCase);
+            PropertyInfo? countProp = null;
+
+            foreach (PropertyInfo p in props)
+            {
+                if (p.GetIndexParameters().Length > 0)
+                {
+                    continue;
+                }
+
+                JsonPropertyNameAttribute? attr = p.GetCustomAttribute<JsonPropertyNameAttribute>();
+                if (attr is not null)
+                {
+                    jsonNamed.TryAdd(attr.Name, p);
+                }
+
+                clrNamed.TryAdd(p.Name, p);
+
+                if (countProp is null && string.Equals(p.Name, "Count", StringComparison.Ordinal) && p.PropertyType == typeof(int))
+                {
+                    countProp = p;
+                }
+            }
+
+            return new TypeMetadata
+            {
+                JsonNamedProperties = jsonNamed.ToFrozenDictionary(StringComparer.Ordinal),
+                ClrProperties = clrNamed.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+                CountProperty = countProp,
+                EnumerableElementType = ResolveEnumerableElementType(type),
+            };
+        }
+
+        private static ElementMethods BuildElementMethods(Type elementType) => new()
+        {
+            ListType = typeof(List<>).MakeGenericType(elementType),
+            ContainsMethod = s_enumerableContains.MakeGenericMethod(elementType),
+            AnyMethod = s_enumerableAny2.MakeGenericMethod(elementType),
+            AllMethod = s_enumerableAll.MakeGenericMethod(elementType),
+            CountMethod = s_enumerableCount.MakeGenericMethod(elementType),
+        };
+
+        private static Type? ResolveEnumerableElementType(Type type)
         {
             if (type == typeof(string))
             {
@@ -578,5 +620,32 @@ public static class CelLinqExpressionTranslator
 
             return null;
         }
+    }
+
+    private sealed class TypeMetadata
+    {
+        public required FrozenDictionary<string, PropertyInfo> JsonNamedProperties { get; init; }
+        public required FrozenDictionary<string, PropertyInfo> ClrProperties { get; init; }
+        public required PropertyInfo? CountProperty { get; init; }
+        public required Type? EnumerableElementType { get; init; }
+
+        public PropertyInfo? TryBindProperty(string name)
+        {
+            if (JsonNamedProperties.TryGetValue(name, out PropertyInfo? prop))
+            {
+                return prop;
+            }
+
+            return ClrProperties.GetValueOrDefault(name);
+        }
+    }
+
+    private sealed class ElementMethods
+    {
+        public required Type ListType { get; init; }
+        public required MethodInfo ContainsMethod { get; init; }
+        public required MethodInfo AnyMethod { get; init; }
+        public required MethodInfo AllMethod { get; init; }
+        public required MethodInfo CountMethod { get; init; }
     }
 }
