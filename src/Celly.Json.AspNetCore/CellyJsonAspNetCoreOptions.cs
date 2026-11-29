@@ -9,6 +9,10 @@ namespace Celly.Json.AspNetCore;
 public sealed class CellyJsonAspNetCoreOptions
 {
     /// <summary>
+    /// Default shared immutable-by-convention options instance used when <c>AddCellyJson()</c> is not registered.
+    /// </summary>
+    internal static CellyJsonAspNetCoreOptions Default { get; } = new();
+    /// <summary>
     /// JSON conversion options used when lazily adapting JSON request bodies.
     /// Defaults to <see cref="CelJsonOptions.Default"/>.
     /// </summary>

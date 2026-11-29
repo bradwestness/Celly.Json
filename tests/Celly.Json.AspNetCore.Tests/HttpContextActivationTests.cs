@@ -19,7 +19,7 @@ public sealed class HttpContextActivationTests
         CelProgram prog = CelEnv.Default.Compile(
             "request.method == 'POST' && request.path == '/orders/42' && request.headers['X-Tenant'] == 'acme' " +
             "&& request.query['page'] == '2' && request.route['id'] == '42' " +
-            "&& user.authenticated && user.name == 'alice' && 'support' in user.roles && user.claims['dept'] == 'support' " +
+            "&& user.authenticated && user.name == 'alice' && 'support' in user.roles && size(user.roles) == 2 && user.roles[0] == 'support' && user.claims['dept'] == 'support' " +
             "&& body.amount < 100 && body.items.all(i, i.qty > 0)");
 
         Assert.True(prog.Eval(activation).AsBool());

@@ -33,4 +33,30 @@ public sealed class MongoFilterTranslatorTests
             """{"user.roles":{"$size":2}}""",
             MongoFilterTranslator.Translate("size(user.roles) == 2"));
     }
+
+    [Fact]
+    public void TranslatesOrNotFlippedComparisonsAllAndStripRoot()
+    {
+        Assert.Equal(
+            """{"$or":[{"user.age":{"$lte":18}},{"$nor":[{"user.active":true}]}]}""",
+            MongoFilterTranslator.Translate("18 >= user.age || !user.active"));
+
+        Assert.Equal(
+            """{"user.name":{"$regex":"ce$"}}""",
+            MongoFilterTranslator.Translate("order.user.name.endsWith('ce')", stripRootVariable: "order"));
+
+        Assert.Equal(
+            """{"user.name":{"$regex":"li"}}""",
+            MongoFilterTranslator.Translate("user.name.contains('li')"));
+
+        Assert.Equal(
+            """{"items":{"$not":{"$elemMatch":{"$nor":[{"qty":{"$gt":0}}]}}}}""",
+            MongoFilterTranslator.Translate("items.all(i, i.qty > 0)"));
+
+        Assert.Equal("{}", MongoFilterTranslator.Translate("true"));
+        Assert.Contains("$expr", MongoFilterTranslator.Translate("false"), StringComparison.Ordinal);
+
+        Assert.Throws<CelQueryTranslationException>(() => MongoFilterTranslator.Translate("items.map(i, i.qty)"));
+        Assert.Throws<CelQueryTranslationException>(() => MongoFilterTranslator.Translate("user.a == user.b"));
+    }
 }

@@ -14,6 +14,32 @@ namespace Celly.Json;
 /// </summary>
 public static class CelJsonWriter
 {
+    private const int MaxPooledBufferCapacity = 64 * 1024;
+
+    [ThreadStatic]
+    private static ArrayBufferWriter<byte>? t_buffer;
+
+    private static ArrayBufferWriter<byte> RentBuffer()
+    {
+        ArrayBufferWriter<byte>? buf = t_buffer;
+        if (buf is null)
+        {
+            return new ArrayBufferWriter<byte>(256);
+        }
+
+        t_buffer = null;
+        buf.ResetWrittenCount();
+        return buf;
+    }
+
+    private static void ReturnBuffer(ArrayBufferWriter<byte> buffer)
+    {
+        if (buffer.Capacity <= MaxPooledBufferCapacity)
+        {
+            buffer.ResetWrittenCount();
+            t_buffer = buffer;
+        }
+    }
     /// <summary>
     /// Writes a <see cref="CelValue"/> directly to a <see cref="Utf8JsonWriter"/>.
     /// </summary>
@@ -145,13 +171,20 @@ public static class CelJsonWriter
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        var buffer = new ArrayBufferWriter<byte>(128);
-        using (var writer = new Utf8JsonWriter(buffer, writerOptions))
+        ArrayBufferWriter<byte> buffer = RentBuffer();
+        try
         {
-            Write(writer, value);
-        }
+            using (var writer = new Utf8JsonWriter(buffer, writerOptions))
+            {
+                Write(writer, value);
+            }
 
-        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+            return Encoding.UTF8.GetString(buffer.WrittenSpan);
+        }
+        finally
+        {
+            ReturnBuffer(buffer);
+        }
     }
 
     /// <summary>
@@ -161,13 +194,20 @@ public static class CelJsonWriter
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        var buffer = new ArrayBufferWriter<byte>(128);
-        using (var writer = new Utf8JsonWriter(buffer, writerOptions))
+        ArrayBufferWriter<byte> buffer = RentBuffer();
+        try
         {
-            Write(writer, value);
-        }
+            using (var writer = new Utf8JsonWriter(buffer, writerOptions))
+            {
+                Write(writer, value);
+            }
 
-        return buffer.WrittenSpan.ToArray();
+            return buffer.WrittenSpan.ToArray();
+        }
+        finally
+        {
+            ReturnBuffer(buffer);
+        }
     }
 
     /// <summary>

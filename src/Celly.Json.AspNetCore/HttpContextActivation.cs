@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections;
 using System.Security.Claims;
 using System.Text.Json;
@@ -111,14 +112,14 @@ public sealed class HttpContextActivation : IActivation, IDisposable
             req.Body.Position = 0;
         }
 
+        byte[] rented = ArrayPool<byte>.Shared.Rent(4096);
         try
         {
-            using var ms = new MemoryStream(req.ContentLength is > 0 and <= int.MaxValue ? (int)req.ContentLength.Value : 4096);
-            byte[] buffer = new byte[4096];
+            var writer = new ArrayBufferWriter<byte>(req.ContentLength is > 0 and <= 65536 ? (int)req.ContentLength.Value : 4096);
             long totalRead = 0;
 
             int bytesRead;
-            while ((bytesRead = await req.Body.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            while ((bytesRead = await req.Body.ReadAsync(rented, cancellationToken).ConfigureAwait(false)) > 0)
             {
                 totalRead += bytesRead;
                 if (totalRead > maxBytes)
@@ -126,7 +127,7 @@ public sealed class HttpContextActivation : IActivation, IDisposable
                     return null;
                 }
 
-                ms.Write(buffer, 0, bytesRead);
+                writer.Write(rented.AsSpan(0, bytesRead));
             }
 
             if (totalRead == 0)
@@ -134,8 +135,7 @@ public sealed class HttpContextActivation : IActivation, IDisposable
                 return null;
             }
 
-            ms.Position = 0;
-            return await JsonDocument.ParseAsync(ms, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return JsonDocument.Parse(writer.WrittenMemory);
         }
         catch (JsonException)
         {
@@ -143,6 +143,7 @@ public sealed class HttpContextActivation : IActivation, IDisposable
         }
         finally
         {
+            ArrayPool<byte>.Shared.Return(rented);
             if (req.Body.CanSeek)
             {
                 req.Body.Position = 0;
@@ -345,30 +346,49 @@ public sealed class HttpContextActivation : IActivation, IDisposable
         private readonly ClaimsPrincipal _principal;
 
         public PrincipalRolesListValue(ClaimsPrincipal principal)
-            : base(CollectRoles(principal))
+            : base(new LazyRolesList(principal))
         {
             _principal = principal;
-        }
-
-        private static List<CelValue> CollectRoles(ClaimsPrincipal principal)
-        {
-            var list = new List<CelValue>();
-            foreach (Claim claim in principal.Claims)
-            {
-                if (string.Equals(claim.Type, ClaimTypes.Role, StringComparison.Ordinal) ||
-                    string.Equals(claim.Type, "role", StringComparison.Ordinal))
-                {
-                    list.Add(StringValue.Of(claim.Value));
-                }
-            }
-
-            return list;
         }
 
         CelValue IContainsTester.Contains(CelValue element)
             => element is StringValue s
                 ? BoolValue.Of(_principal.IsInRole(s.Value))
                 : BoolValue.False;
+
+        private sealed class LazyRolesList(ClaimsPrincipal principal) : IReadOnlyList<CelValue>
+        {
+            private readonly ClaimsPrincipal _principal = principal;
+            private List<CelValue>? _materialized;
+
+            private List<CelValue> Materialize()
+            {
+                if (_materialized is not null)
+                {
+                    return _materialized;
+                }
+
+                var list = new List<CelValue>();
+                foreach (Claim claim in _principal.Claims)
+                {
+                    if (string.Equals(claim.Type, ClaimTypes.Role, StringComparison.Ordinal) ||
+                        string.Equals(claim.Type, "role", StringComparison.Ordinal))
+                    {
+                        list.Add(StringValue.Of(claim.Value));
+                    }
+                }
+
+                return _materialized = list;
+            }
+
+            public int Count => Materialize().Count;
+
+            public CelValue this[int index] => Materialize()[index];
+
+            public IEnumerator<CelValue> GetEnumerator() => Materialize().GetEnumerator();
+
+            IEnumerator IEnumerable.GetEnumerator() => Materialize().GetEnumerator();
+        }
     }
 
     private sealed class PrincipalClaimsMapValue(ClaimsPrincipal principal) : CelValue, IStructValue, IIndexerValue, IContainsTester, ISizedValue, IIterableValue

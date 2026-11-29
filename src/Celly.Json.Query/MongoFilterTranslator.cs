@@ -13,6 +13,32 @@ namespace Celly.Json.Query;
 /// </summary>
 public static class MongoFilterTranslator
 {
+    private const int MaxPooledBufferCapacity = 64 * 1024;
+
+    [ThreadStatic]
+    private static ArrayBufferWriter<byte>? t_buffer;
+
+    private static ArrayBufferWriter<byte> RentBuffer()
+    {
+        ArrayBufferWriter<byte>? buf = t_buffer;
+        if (buf is null)
+        {
+            return new ArrayBufferWriter<byte>(256);
+        }
+
+        t_buffer = null;
+        buf.ResetWrittenCount();
+        return buf;
+    }
+
+    private static void ReturnBuffer(ArrayBufferWriter<byte> buffer)
+    {
+        if (buffer.Capacity <= MaxPooledBufferCapacity)
+        {
+            buffer.ResetWrittenCount();
+            t_buffer = buffer;
+        }
+    }
     /// <summary>
     /// Parses (and optionally checks) a CEL expression and translates it into a MongoDB JSON filter string.
     /// </summary>
@@ -53,14 +79,21 @@ public static class MongoFilterTranslator
     {
         ArgumentNullException.ThrowIfNull(ast);
 
-        var buffer = new ArrayBufferWriter<byte>(256);
-        using (var writer = new Utf8JsonWriter(buffer, writerOptions))
+        ArrayBufferWriter<byte> buffer = RentBuffer();
+        try
         {
-            var translator = new Translator(writer, stripRootVariable);
-            translator.WritePredicate(ast.Expr);
-        }
+            using (var writer = new Utf8JsonWriter(buffer, writerOptions))
+            {
+                var translator = new Translator(writer, stripRootVariable);
+                translator.WritePredicate(ast.Expr);
+            }
 
-        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+            return Encoding.UTF8.GetString(buffer.WrittenSpan);
+        }
+        finally
+        {
+            ReturnBuffer(buffer);
+        }
     }
 
     private sealed class Translator(Utf8JsonWriter writer, string? stripRootVariable)

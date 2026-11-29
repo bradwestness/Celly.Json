@@ -415,7 +415,7 @@ public static class CelSqlQueryTranslator
 
         private bool TryExtractPath(Expr expr, out string source, out List<string> segments)
         {
-            segments = [];
+            segments = new List<string>(4);
             return CollectPath(expr, segments, out source);
         }
 

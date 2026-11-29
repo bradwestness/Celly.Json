@@ -42,7 +42,7 @@ public sealed class CelEndpointFilter : IEndpointFilter
         HttpContext httpContext = context.HttpContext;
         ICelProgramCache? cache = httpContext.RequestServices.GetService<ICelProgramCache>();
         CellyJsonAspNetCoreOptions options = httpContext.RequestServices.GetService<CellyJsonAspNetCoreOptions>()
-            ?? new CellyJsonAspNetCoreOptions();
+            ?? CellyJsonAspNetCoreOptions.Default;
 
         CelProgram program = cache is not null
             ? cache.GetOrCompile(_expression)
