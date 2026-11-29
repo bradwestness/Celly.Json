@@ -17,6 +17,27 @@ Measured on `.NET 10.0.14` (`X64 RyuJIT x86-64-v3`), BenchmarkDotNet `v0.15.8` w
 | `Comprehension100_NaiveEagerDictionary` | `55,508.1 ns` | `214,680 B` | 1× |
 | `Comprehension100_CellyJson_ReusableActivation` | `8,503.5 ns` | `14,992 B` | **6.5× faster**, **14.3× less alloc** |
 
+### `Celly.Json.AspNetCore` Baselines
+
+| Benchmark | Mean | Allocated | Notes |
+| :--- | ---: | ---: | :--- |
+| `HttpContext_HeaderAndRolePolicy` | `162.3 ns` | `632 B` | Lazy `HttpContextActivation` + zero-list `'admin' in user.roles` |
+| `HttpContext_WithJsonBodyPolicy` | `602.0 ns` | `656 B` | Includes `ArrayPool<byte>` body read, `JsonDocument.Parse`, rewind, and CEL eval |
+| `CelJsonHttpResult_StreamToBodyWriter` | `515.4 ns` | `1,880 B` | Direct `Utf8JsonWriter` streaming (includes `new DefaultHttpContext()`) |
+
+### `Celly.Json.Query` Baselines
+
+Translating `user.age >= 18 && user.active && 'admin' in user.roles && items.exists(i, i.price >= 50 && i.qty > 0)`:
+
+| Benchmark | Mean | Allocated |
+| :--- | ---: | ---: |
+| `Translate_MongoFilterJson` | `610.7 ns` | `1.47 KB` |
+| `Translate_CosmosSql` | `990.8 ns` | `4.13 KB` |
+| `Translate_SqliteJson` | `1,227.1 ns` | `5.63 KB` |
+| `Translate_SqlServerJson` | `1,239.7 ns` | `6.29 KB` |
+| `Translate_PostgresJsonb` | `1,330.0 ns` | `6.11 KB` |
+| `EndToEnd_ParseAndCosmosSql` | `3,858.1 ns` | `16.84 KB` |
+
 ---
 
 ## Why It's Fast
