@@ -4,10 +4,13 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Celly.Json.AspNetCore/Celly.Json.AspNetCore.csproj" />
+    <Project Path="src/Celly.Json.Query/Celly.Json.Query.csproj" />
     <Project Path="src/Celly.Json/Celly.Json.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Celly.Json.AspNetCore.Tests/Celly.Json.AspNetCore.Tests.csproj" />
+    <Project Path="tests/Celly.Json.Query.IntegrationTests/Celly.Json.Query.IntegrationTests.csproj" />
+    <Project Path="tests/Celly.Json.Query.Tests/Celly.Json.Query.Tests.csproj" />
     <Project Path="tests/Celly.Json.Tests/Celly.Json.Tests.csproj" />
   </Folder>
 </Solution>

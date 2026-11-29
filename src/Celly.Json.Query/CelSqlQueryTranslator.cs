@@ -1,0 +1,521 @@
+using System.Globalization;
+using System.Text;
+using Celly.Ast;
+using Celly.Parsing;
+using Celly.Types;
+
+namespace Celly.Json.Query;
+
+/// <summary>
+/// Translates CEL expressions (<see cref="CelAbstractSyntax"/>) over JSON documents into parameterized
+/// SQL <c>WHERE</c> predicates for any <see cref="ICelQueryDialect"/> (Cosmos DB, PostgreSQL <c>jsonb</c>,
+/// SQL Server JSON columns, SQLite JSON, or custom dialects).
+/// </summary>
+public static class CelSqlQueryTranslator
+{
+    /// <summary>
+    /// Parses (and optionally uses a statically checked <see cref="CelEnv"/>) and translates a CEL expression
+    /// into a parameterized <see cref="CelSqlQuery"/>.
+    /// </summary>
+    public static CelSqlQuery Translate(
+        string expression,
+        ICelQueryDialect dialect,
+        CelEnv? env = null,
+        string rootSource = "c",
+        string? stripRootVariable = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expression);
+        ArgumentNullException.ThrowIfNull(dialect);
+
+        CelEnv effectiveEnv = env ?? CelEnv.Default;
+        ParseResult parsed = effectiveEnv.Parse(expression);
+        if (parsed.HasErrors || parsed.Ast is null)
+        {
+            throw new CelQueryTranslationException($"CEL parse error: {string.Join("; ", parsed.Issues)}");
+        }
+
+        if (env is not null && env.Settings.Declarations.Count > 0)
+        {
+            var check = env.Check(parsed.Ast);
+            if (check.HasErrors)
+            {
+                throw new CelQueryTranslationException($"CEL type check error: {string.Join("; ", check.Issues)}");
+            }
+        }
+
+        return Translate(parsed.Ast, dialect, rootSource, stripRootVariable);
+    }
+
+    /// <summary>
+    /// Translates a parsed or checked <see cref="CelAbstractSyntax"/> into a parameterized <see cref="CelSqlQuery"/>.
+    /// </summary>
+    public static CelSqlQuery Translate(
+        CelAbstractSyntax ast,
+        ICelQueryDialect dialect,
+        string rootSource = "c",
+        string? stripRootVariable = null)
+    {
+        ArgumentNullException.ThrowIfNull(ast);
+        ArgumentNullException.ThrowIfNull(dialect);
+        ArgumentException.ThrowIfNullOrWhiteSpace(rootSource);
+
+        var ctx = new TranslationContext(ast, dialect, rootSource, stripRootVariable);
+        string sql = ctx.TranslatePredicate(ast.Expr);
+        return new CelSqlQuery(sql, ctx.Parameters);
+    }
+
+    private sealed class TranslationContext(
+        CelAbstractSyntax ast,
+        ICelQueryDialect dialect,
+        string rootSource,
+        string? stripRootVariable)
+    {
+        private readonly CelAbstractSyntax _ast = ast;
+        private readonly ICelQueryDialect _dialect = dialect;
+        private readonly string _rootSource = rootSource;
+        private readonly string? _stripRootVariable = stripRootVariable;
+        private readonly Dictionary<string, string> _iterScopes = new(StringComparer.Ordinal);
+        private int _iterCounter;
+
+        public List<CelQueryParameter> Parameters { get; } = [];
+
+        public string TranslatePredicate(Expr expr)
+        {
+            // Bare boolean field path like `user.active` (but NOT has(user.email), which has TestOnly == true)
+            if (expr is not SelectExpr { TestOnly: true } &&
+                TryExtractPath(expr, out string source, out List<string> path) &&
+                path.Count > 0)
+            {
+                return _dialect.FormatBooleanFieldPredicate(source, path);
+            }
+
+            if (expr is ConstExpr { Value.Kind: ConstantKind.Bool } boolConst)
+            {
+                return _dialect.FormatBooleanLiteral(boolConst.Value.BoolValue);
+            }
+
+            return TranslateExpr(expr, CelQueryValueKind.Boolean);
+        }
+
+        public string TranslateExpr(Expr expr, CelQueryValueKind expectedKind)
+        {
+            return expr switch
+            {
+                ConstExpr c => TranslateConstant(c.Value),
+                IdentExpr id => TranslateIdent(id, expectedKind),
+                SelectExpr sel => TranslateSelect(sel, expectedKind),
+                CallExpr call => TranslateCall(call, expectedKind),
+                ComprehensionExpr comp => TranslateComprehension(comp),
+                _ => throw new CelQueryTranslationException($"Unsupported CEL expression node '{expr.GetType().Name}'."),
+            };
+        }
+
+        private string TranslateConstant(CelConstant c)
+        {
+            return c.Kind switch
+            {
+                ConstantKind.Null => "NULL",
+                ConstantKind.Bool => _dialect.FormatBooleanLiteral(c.BoolValue),
+                ConstantKind.Int => AddParameter(c.IntValue),
+                ConstantKind.Uint => AddParameter((long)c.UintValue),
+                ConstantKind.Double => AddParameter(c.DoubleValue),
+                ConstantKind.String => AddParameter(c.StringValue),
+                _ => throw new CelQueryTranslationException($"Unsupported CEL constant kind '{c.Kind}'."),
+            };
+        }
+
+        private string AddParameter(object? value)
+        {
+            string name = _dialect.FormatParameterName(Parameters.Count);
+            Parameters.Add(new CelQueryParameter(name, value));
+            return name;
+        }
+
+        private string TranslateIdent(IdentExpr id, CelQueryValueKind expectedKind)
+        {
+            if (_iterScopes.TryGetValue(id.Name, out string? iterAlias))
+            {
+                return _dialect.FormatScalarIterVar(iterAlias, ResolveKind(id, expectedKind));
+            }
+
+            if (_stripRootVariable is not null && string.Equals(id.Name, _stripRootVariable, StringComparison.Ordinal))
+            {
+                return _rootSource;
+            }
+
+            return _dialect.FormatFieldAccess(_rootSource, [id.Name], ResolveKind(id, expectedKind));
+        }
+
+        private string TranslateSelect(SelectExpr sel, CelQueryValueKind expectedKind)
+        {
+            if (!TryExtractPath(sel, out string source, out List<string> path) || path.Count == 0)
+            {
+                throw new CelQueryTranslationException($"Cannot translate field selection '{sel.Field}' on non-path expression.");
+            }
+
+            if (sel.TestOnly)
+            {
+                return _dialect.FormatHasField(source, path);
+            }
+
+            return _dialect.FormatFieldAccess(source, path, ResolveKind(sel, expectedKind));
+        }
+
+        private string TranslateCall(CallExpr call, CelQueryValueKind expectedKind)
+        {
+            string fn = call.Function;
+
+            // Logical operators
+            if (fn == "_&&_" && call.Args.Count == 2)
+            {
+                return $"({TranslatePredicate(call.Args[0])} AND {TranslatePredicate(call.Args[1])})";
+            }
+
+            if (fn == "_||_" && call.Args.Count == 2)
+            {
+                return $"({TranslatePredicate(call.Args[0])} OR {TranslatePredicate(call.Args[1])})";
+            }
+
+            if (fn == "!_" && call.Args.Count == 1)
+            {
+                return $"(NOT ({TranslatePredicate(call.Args[0])}))";
+            }
+
+            // Equality / inequality (with NULL handling)
+            if ((fn == "_==_" || fn == "_!=_") && call.Args.Count == 2)
+            {
+                return TranslateEquality(call.Args[0], call.Args[1], isEqual: fn == "_==_");
+            }
+
+            // Ordering comparisons
+            if (fn is "_<_" or "_<=_" or "_>_" or "_>=_" && call.Args.Count == 2)
+            {
+                string op = fn switch
+                {
+                    "_<_" => "<",
+                    "_<=_" => "<=",
+                    "_>_" => ">",
+                    "_>=_" => ">=",
+                    _ => throw new InvalidOperationException(),
+                };
+
+                CelQueryValueKind inferred = InferComparisonKind(call.Args[0], call.Args[1]);
+                string left = TranslateExpr(call.Args[0], inferred);
+                string right = TranslateExpr(call.Args[1], inferred);
+                return $"({left} {op} {right})";
+            }
+
+            // Arithmetic
+            if (fn is "_+_" or "_-_" or "_*_" or "_/_" or "_%_" && call.Args.Count == 2)
+            {
+                string op = fn switch
+                {
+                    "_+_" => "+",
+                    "_-_" => "-",
+                    "_*_" => "*",
+                    "_/_" => "/",
+                    "_%_" => "%",
+                    _ => throw new InvalidOperationException(),
+                };
+
+                CelQueryValueKind numKind = InferComparisonKind(call.Args[0], call.Args[1]);
+                if (numKind == CelQueryValueKind.Unknown)
+                {
+                    numKind = expectedKind is CelQueryValueKind.Integer or CelQueryValueKind.Number ? expectedKind : CelQueryValueKind.Number;
+                }
+
+                return $"({TranslateExpr(call.Args[0], numKind)} {op} {TranslateExpr(call.Args[1], numKind)})";
+            }
+
+            if (fn == "-_" && call.Args.Count == 1)
+            {
+                CelQueryValueKind numKind = ResolveKind(call.Args[0], expectedKind == CelQueryValueKind.Unknown ? CelQueryValueKind.Integer : expectedKind);
+                return $"(-{TranslateExpr(call.Args[0], numKind)})";
+            }
+
+            // Ternary
+            if (fn == "_?_:_" && call.Args.Count == 3)
+            {
+                string cond = TranslatePredicate(call.Args[0]);
+                CelQueryValueKind branchKind = InferComparisonKind(call.Args[1], call.Args[2]);
+                if (branchKind == CelQueryValueKind.Unknown)
+                {
+                    branchKind = expectedKind;
+                }
+
+                return _dialect.FormatConditional(cond, TranslateExpr(call.Args[1], branchKind), TranslateExpr(call.Args[2], branchKind));
+            }
+
+            // Indexer: obj['field']
+            if (fn == "_[_]" && call.Args.Count == 2)
+            {
+                if (TryExtractPath(call, out string src, out List<string> path) && path.Count > 0)
+                {
+                    return _dialect.FormatFieldAccess(src, path, ResolveKind(call, expectedKind));
+                }
+
+                throw new CelQueryTranslationException("Only constant string key indexing on JSON paths is supported in SQL translation.");
+            }
+
+            // Membership: `@in`
+            if (fn == "@in" && call.Args.Count == 2)
+            {
+                return TranslateIn(call.Args[0], call.Args[1]);
+            }
+
+            // String member functions
+            if (fn is "startsWith" or "endsWith" or "contains")
+            {
+                Expr target = call.Target ?? (call.Args.Count == 2 ? call.Args[0] : throw new CelQueryTranslationException($"Invalid '{fn}' call."));
+                Expr arg = call.Target is not null ? call.Args[0] : call.Args[1];
+
+                string targetSql = TranslateExpr(target, CelQueryValueKind.Text);
+                string argSql = TranslateExpr(arg, CelQueryValueKind.Text);
+
+                return fn switch
+                {
+                    "startsWith" => _dialect.FormatStringStartsWith(targetSql, argSql),
+                    "endsWith" => _dialect.FormatStringEndsWith(targetSql, argSql),
+                    "contains" => _dialect.FormatStringContains(targetSql, argSql),
+                    _ => throw new InvalidOperationException(),
+                };
+            }
+
+            // size(x)
+            if (fn == "size")
+            {
+                Expr target = call.Target ?? (call.Args.Count == 1 ? call.Args[0] : throw new CelQueryTranslationException("Invalid 'size' call."));
+                if (!TryExtractPath(target, out string src, out List<string> path) || path.Count == 0)
+                {
+                    throw new CelQueryTranslationException("size() is only supported on JSON field paths in SQL translation.");
+                }
+
+                CelQueryValueKind kind = ResolveKind(target, CelQueryValueKind.Unknown);
+                return _dialect.FormatSize(src, path, kind);
+            }
+
+            throw new CelQueryTranslationException($"Unsupported CEL function '{fn}' for SQL translation.");
+        }
+
+        private string TranslateEquality(Expr leftExpr, Expr rightExpr, bool isEqual)
+        {
+            if (rightExpr is ConstExpr { Value.Kind: ConstantKind.Null })
+            {
+                string lhs = TranslateExpr(leftExpr, CelQueryValueKind.Unknown);
+                return isEqual ? $"({lhs} IS NULL)" : $"({lhs} IS NOT NULL)";
+            }
+
+            if (leftExpr is ConstExpr { Value.Kind: ConstantKind.Null })
+            {
+                string rhs = TranslateExpr(rightExpr, CelQueryValueKind.Unknown);
+                return isEqual ? $"({rhs} IS NULL)" : $"({rhs} IS NOT NULL)";
+            }
+
+            CelQueryValueKind inferred = InferComparisonKind(leftExpr, rightExpr);
+            string left = TranslateExpr(leftExpr, inferred);
+            string right = TranslateExpr(rightExpr, inferred);
+            string op = isEqual ? "=" : "<>";
+            return $"({left} {op} {right})";
+        }
+
+        private string TranslateIn(Expr needle, Expr haystack)
+        {
+            // Case 1: field in ['a', 'b', 'c'] (constant list literal)
+            if (haystack is ListExpr list)
+            {
+                if (list.Elements.Count == 0)
+                {
+                    return _dialect.FormatBooleanLiteral(false);
+                }
+
+                CelQueryValueKind elemKind = InferFromExpr(list.Elements[0]);
+                string leftSql = TranslateExpr(needle, elemKind);
+                var sb = new StringBuilder();
+                sb.Append('(').Append(leftSql).Append(" IN (");
+                for (int i = 0; i < list.Elements.Count; i++)
+                {
+                    if (i > 0) sb.Append(", ");
+                    sb.Append(TranslateExpr(list.Elements[i], elemKind));
+                }
+
+                sb.Append("))");
+                return sb.ToString();
+            }
+
+            // Case 2: 'key' in obj (when haystack is statically known to be a map/object)
+            CelQueryValueKind haystackKind = ResolveKind(haystack, CelQueryValueKind.Unknown);
+            if (haystackKind == CelQueryValueKind.Map &&
+                needle is ConstExpr { Value.Kind: ConstantKind.String } keyConst &&
+                TryExtractPath(haystack, out string objSource, out List<string> objPath))
+            {
+                objPath.Add(keyConst.Value.StringValue);
+                return _dialect.FormatHasField(objSource, objPath);
+            }
+
+            // Case 3: value in arrayField
+            if (TryExtractPath(haystack, out string arrSource, out List<string> arrPath) && arrPath.Count > 0)
+            {
+                CelQueryValueKind needleKind = InferFromExpr(needle);
+                string valueSql = TranslateExpr(needle, needleKind);
+                return _dialect.FormatArrayContains(arrSource, arrPath, valueSql, needleKind);
+            }
+
+            throw new CelQueryTranslationException("Unsupported 'in' expression for SQL translation.");
+        }
+
+        private string TranslateComprehension(ComprehensionExpr comp)
+        {
+            // Recognize standard CEL macros:
+            //   exists(x, pred): AccuInit == false, LoopStep == (accu || pred)
+            //   all(x, pred):    AccuInit == true,  LoopStep == (accu && pred)
+            bool isExists = comp.AccuInit is ConstExpr { Value: { Kind: ConstantKind.Bool, BoolValue: false } }
+                && comp.LoopStep is CallExpr { Function: "_||_", Args.Count: 2 };
+
+            bool isAll = comp.AccuInit is ConstExpr { Value: { Kind: ConstantKind.Bool, BoolValue: true } }
+                && comp.LoopStep is CallExpr { Function: "_&&_", Args.Count: 2 };
+
+            if (!isExists && !isAll)
+            {
+                throw new CelQueryTranslationException("Only exists() and all() comprehensions are supported in SQL translation.");
+            }
+
+            if (!TryExtractPath(comp.IterRange, out string source, out List<string> arrayPath) || arrayPath.Count == 0)
+            {
+                throw new CelQueryTranslationException("Comprehensions are only supported over JSON array field paths in SQL translation.");
+            }
+
+            var stepCall = (CallExpr)comp.LoopStep;
+            Expr predicateExpr = stepCall.Args[0] is IdentExpr id0 && string.Equals(id0.Name, comp.AccuVar, StringComparison.Ordinal)
+                ? stepCall.Args[1]
+                : stepCall.Args[0];
+
+            string iterAlias = $"_e{_iterCounter++}";
+            string? previousAlias = _iterScopes.TryGetValue(comp.IterVar, out string? existing) ? existing : null;
+            _iterScopes[comp.IterVar] = iterAlias;
+
+            try
+            {
+                string predSql = TranslatePredicate(predicateExpr);
+                return isExists
+                    ? _dialect.FormatExistsComprehension(source, arrayPath, iterAlias, predSql)
+                    : _dialect.FormatAllComprehension(source, arrayPath, iterAlias, predSql);
+            }
+            finally
+            {
+                if (previousAlias is not null)
+                {
+                    _iterScopes[comp.IterVar] = previousAlias;
+                }
+                else
+                {
+                    _iterScopes.Remove(comp.IterVar);
+                }
+            }
+        }
+
+        private bool TryExtractPath(Expr expr, out string source, out List<string> segments)
+        {
+            segments = [];
+            return CollectPath(expr, segments, out source);
+        }
+
+        private bool CollectPath(Expr expr, List<string> segments, out string source)
+        {
+            switch (expr)
+            {
+                case IdentExpr id:
+                    if (_iterScopes.TryGetValue(id.Name, out string? iterAlias))
+                    {
+                        source = iterAlias;
+                        return true;
+                    }
+
+                    if (_stripRootVariable is not null && string.Equals(id.Name, _stripRootVariable, StringComparison.Ordinal))
+                    {
+                        source = _rootSource;
+                        return true;
+                    }
+
+                    source = _rootSource;
+                    segments.Add(id.Name);
+                    return true;
+
+                case SelectExpr sel:
+                    if (!CollectPath(sel.Operand, segments, out source))
+                    {
+                        return false;
+                    }
+
+                    segments.Add(sel.Field);
+                    return true;
+
+                case CallExpr { Function: "_[_]", Args.Count: 2 } idx when idx.Args[1] is ConstExpr { Value.Kind: ConstantKind.String } keyConst:
+                    if (!CollectPath(idx.Args[0], segments, out source))
+                    {
+                        return false;
+                    }
+
+                    segments.Add(keyConst.Value.StringValue);
+                    return true;
+
+                default:
+                    source = string.Empty;
+                    return false;
+            }
+        }
+
+        private CelQueryValueKind InferComparisonKind(Expr left, Expr right)
+        {
+            CelQueryValueKind l = InferFromExpr(left);
+            if (l != CelQueryValueKind.Unknown)
+            {
+                return l;
+            }
+
+            return InferFromExpr(right);
+        }
+
+        private CelQueryValueKind InferFromExpr(Expr expr)
+        {
+            if (expr is ConstExpr c)
+            {
+                return c.Value.Kind switch
+                {
+                    ConstantKind.Null => CelQueryValueKind.Null,
+                    ConstantKind.Bool => CelQueryValueKind.Boolean,
+                    ConstantKind.Int or ConstantKind.Uint => CelQueryValueKind.Integer,
+                    ConstantKind.Double => CelQueryValueKind.Number,
+                    ConstantKind.String => CelQueryValueKind.Text,
+                    _ => CelQueryValueKind.Unknown,
+                };
+            }
+
+            return ResolveKind(expr, CelQueryValueKind.Unknown);
+        }
+
+        private CelQueryValueKind ResolveKind(Expr expr, CelQueryValueKind fallback)
+        {
+            if (_ast.TypeMap is not null && _ast.TypeMap.TryGetValue(expr.Id, out CelType? celType))
+            {
+                CelQueryValueKind mapped = celType.Kind switch
+                {
+                    CelTypeKind.Bool => CelQueryValueKind.Boolean,
+                    CelTypeKind.Int or CelTypeKind.Uint => CelQueryValueKind.Integer,
+                    CelTypeKind.Double => CelQueryValueKind.Number,
+                    CelTypeKind.String => CelQueryValueKind.Text,
+                    CelTypeKind.List => CelQueryValueKind.Array,
+                    CelTypeKind.Map or CelTypeKind.Struct => CelQueryValueKind.Map,
+                    CelTypeKind.Null => CelQueryValueKind.Null,
+                    _ => CelQueryValueKind.Unknown,
+                };
+
+                if (mapped != CelQueryValueKind.Unknown)
+                {
+                    return mapped;
+                }
+            }
+
+            return fallback;
+        }
+    }
+}

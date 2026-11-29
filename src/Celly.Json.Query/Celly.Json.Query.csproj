@@ -1,0 +1,13 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Celly.Json.Query</PackageId>
+    <Description>Zero-dependency CEL-to-database query translator for JSON documents: translates Celly ASTs into parameterized Cosmos DB NoSQL, PostgreSQL jsonb, SQL Server JSON, SQLite JSON, and MongoDB filter queries.</Description>
+    <PackageTags>cel;celly;json;cosmosdb;postgresql;jsonb;sqlserver;sqlite;mongodb;query-translator</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Celly.Json\Celly.Json.csproj" />
+  </ItemGroup>
+
+</Project>

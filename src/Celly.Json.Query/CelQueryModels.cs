@@ -1,0 +1,91 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Celly.Json.Query;
+
+/// <summary>
+/// A named parameter extracted during CEL-to-database query translation.
+/// All literal values are parameterized to prevent SQL/query injection.
+/// </summary>
+public sealed record CelQueryParameter(string Name, object? Value);
+
+/// <summary>
+/// A parameterized SQL predicate produced by <see cref="CelSqlQueryTranslator"/>.
+/// </summary>
+public sealed class CelSqlQuery
+{
+    /// <summary>
+    /// Creates a new <see cref="CelSqlQuery"/>.
+    /// </summary>
+    public CelSqlQuery(string whereClause, IReadOnlyList<CelQueryParameter> parameters)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(whereClause);
+        ArgumentNullException.ThrowIfNull(parameters);
+        WhereClause = whereClause;
+        Parameters = parameters;
+    }
+
+    /// <summary>
+    /// Gets the parameterized SQL <c>WHERE</c> predicate (without the leading <c>WHERE</c> keyword).
+    /// </summary>
+    public string WhereClause { get; }
+
+    /// <summary>
+    /// Gets the ordered list of parameters referenced by <see cref="WhereClause"/>.
+    /// </summary>
+    public IReadOnlyList<CelQueryParameter> Parameters { get; }
+
+    /// <summary>
+    /// Formats a full <c>SELECT</c> statement using <see cref="WhereClause"/>.
+    /// </summary>
+    public string ToSelectSql(string fromClause, string selectList = "*")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fromClause);
+        ArgumentException.ThrowIfNullOrWhiteSpace(selectList);
+        return $"SELECT {selectList} FROM {fromClause} WHERE {WhereClause}";
+    }
+}
+
+/// <summary>
+/// Exception thrown when a CEL expression cannot be translated to the target database query language.
+/// </summary>
+public sealed class CelQueryTranslationException : InvalidOperationException
+{
+    /// <summary>
+    /// Creates a new <see cref="CelQueryTranslationException"/>.
+    /// </summary>
+    public CelQueryTranslationException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>
+/// Inferred or schema-checked value kind used by SQL dialects to emit exact casts and built-in functions.
+/// </summary>
+[SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Represents JSON/CEL value kinds.")]
+public enum CelQueryValueKind
+{
+    /// <summary>Dynamic or unknown type.</summary>
+    Unknown = 0,
+
+    /// <summary>JSON null.</summary>
+    Null = 1,
+
+    /// <summary>Boolean value.</summary>
+    Boolean = 2,
+
+    /// <summary>64-bit signed integer.</summary>
+    Integer = 3,
+
+    /// <summary>IEEE-754 double-precision floating-point number.</summary>
+    Number = 4,
+
+    /// <summary>UTF-8 string.</summary>
+    Text = 5,
+
+    /// <summary>JSON array / CEL list.</summary>
+    Array = 6,
+
+    /// <summary>JSON object / CEL map or struct.</summary>
+    Map = 7,
+}

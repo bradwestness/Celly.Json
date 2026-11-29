@@ -62,12 +62,13 @@ jobs:
         run: dotnet build --configuration Release --no-restore -p:Version=${{ steps.version.outputs.value }}
 
       - name: Test
-        run: dotnet test --configuration Release --no-build --verbosity normal
+        run: dotnet test --configuration Release --no-build --filter "Category!=Integration" --verbosity normal
 
       - name: Pack
         run: |
           dotnet pack src/Celly.Json/Celly.Json.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
           dotnet pack src/Celly.Json.AspNetCore/Celly.Json.AspNetCore.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
+          dotnet pack src/Celly.Json.Query/Celly.Json.Query.csproj --configuration Release --no-build -p:Version=${{ steps.version.outputs.value }} --output ./artifacts
 
       - name: Authenticate to NuGet.org (OIDC Trusted Publishing)
         if: steps.version.outputs.publish == 'true'

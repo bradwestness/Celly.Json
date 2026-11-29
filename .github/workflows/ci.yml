@@ -31,10 +31,31 @@ jobs:
       - name: Build
         run: dotnet build --configuration Release --no-restore
 
-      - name: Test
-        run: dotnet test --configuration Release --no-build --verbosity normal
+      - name: Unit Tests
+        run: dotnet test --configuration Release --no-build --filter "Category!=Integration" --verbosity normal
 
       - name: Pack
         run: |
           dotnet pack src/Celly.Json/Celly.Json.csproj --configuration Release --no-build --output ./artifacts
           dotnet pack src/Celly.Json.AspNetCore/Celly.Json.AspNetCore.csproj --configuration Release --no-build --output ./artifacts
+          dotnet pack src/Celly.Json.Query/Celly.Json.Query.csproj --configuration Release --no-build --output ./artifacts
+
+  integration-tests:
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Restore & Build Integration Tests
+        run: dotnet build tests/Celly.Json.Query.IntegrationTests/Celly.Json.Query.IntegrationTests.csproj --configuration Release -f net10.0
+
+      - name: Run Containerized Database Integration Tests
+        run: dotnet test tests/Celly.Json.Query.IntegrationTests/Celly.Json.Query.IntegrationTests.csproj --configuration Release -f net10.0 --no-build --verbosity normal
