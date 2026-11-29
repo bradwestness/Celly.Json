@@ -91,13 +91,34 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ steps.version.outputs.value }}
         run: |
           PRERELEASE_FLAG=""
           if [[ "${{ steps.version.outputs.prerelease }}" == "true" ]]; then
             PRERELEASE_FLAG="--prerelease"
           fi
-          gh release create "${{ steps.version.outputs.tag }}" \
-            ./artifacts/*.nupkg ./artifacts/*.snupkg \
-            --title "Celly.Json ${{ steps.version.outputs.tag }}" \
-            --generate-notes \
-            $PRERELEASE_FLAG
+
+          NOTES_FILE="./artifacts/release-notes.md"
+          python3 - <<'EOF' > "$NOTES_FILE"
+          import os, re
+          version = os.environ["RELEASE_VERSION"]
+          if os.path.exists("CHANGELOG.md"):
+              text = open("CHANGELOG.md", encoding="utf-8").read()
+              m = re.search(rf"^## \[{re.escape(version)}\].*?\n(.*?)(?=^## \[|^\[|\Z)", text, re.MULTILINE | re.DOTALL)
+              if m:
+                  print(m.group(1).strip())
+          EOF
+
+          if [[ -s "$NOTES_FILE" ]]; then
+            gh release create "${{ steps.version.outputs.tag }}" \
+              ./artifacts/*.nupkg ./artifacts/*.snupkg \
+              --title "Celly.Json ${{ steps.version.outputs.tag }}" \
+              --notes-file "$NOTES_FILE" \
+              $PRERELEASE_FLAG
+          else
+            gh release create "${{ steps.version.outputs.tag }}" \
+              ./artifacts/*.nupkg ./artifacts/*.snupkg \
+              --title "Celly.Json ${{ steps.version.outputs.tag }}" \
+              --generate-notes \
+              $PRERELEASE_FLAG
+          fi

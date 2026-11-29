@@ -1,0 +1,61 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.1.0] - 2026-11-29
+
+### Added
+- `CelLinqExpressionTranslator` and `IQueryable<T>.WhereCel(...)` in `Celly.Json.Query` for translating CEL expressions into strongly-typed `Expression<Func<T, bool>>` trees compatible with Entity Framework Core (including `OwnsOne(...).ToJson()` owned JSON columns), Cosmos/Mongo LINQ providers, and LINQ-to-Objects — with zero ORM dependencies.
+- `Translate_LinqExpression` benchmark in `Celly.Json.Benchmarks`.
+
+### Changed
+- Cached per-type reflection metadata (`FrozenDictionary` property maps, `Count` property, `IEnumerable<T>` element type) and closed generic `Enumerable` / `List<T>` reflection handles for the lifetime of the process in `CelLinqExpressionTranslator`.
+- Upgraded GitHub Actions workflow actions (`checkout@v7`, `setup-dotnet@v6`, `upload-artifact@v7`, `download-artifact@v8`) to Node 24-native major versions.
+
+## [1.0.1] - 2026-11-29
+
+### Added
+- BenchmarkDotNet baselines for `Celly.Json.AspNetCore` and `Celly.Json.Query` alongside `Celly.Json`.
+- Enforced a 90% per-package line coverage floor across `Celly.Json`, `Celly.Json.AspNetCore`, and `Celly.Json.Query` in CI.
+
+### Changed
+- Pooled serialization and request-body buffers and made ASP.NET Core role claim collections lazy to reduce allocations.
+- Updated `AGENTS.md` to document `Celly.Json.Query`, the 90% coverage floor, and containerized integration tests.
+
+### Fixed
+- Used the generic `JsonSerializerOptions.GetTypeInfo<T>()` overload on `net11.0` to satisfy `CA2263`.
+
+## [1.0.0] - 2026-11-29
+
+### Added
+- `Celly.Json.Query` package for zero-driver-dependency CEL-to-database query translation:
+  - `CelSqlQueryTranslator` with `CosmosSqlDialect`, `PostgresJsonbDialect`, `SqlServerJsonDialect`, and `SqliteJsonDialect`.
+  - `MongoFilterTranslator` emitting MongoDB Extended JSON filter documents.
+- Containerized Testcontainers integration test suite (`Celly.Json.Query.IntegrationTests`) running in parallel in CI against PostgreSQL, SQL Server, MongoDB, and Azure Cosmos DB Emulator.
+
+## [0.2.0] - 2026-11-29
+
+### Added
+- `Celly.Json.AspNetCore` package with lazy `HttpContextActivation`, `AddCelPolicy(...)` authorization policies, Minimal API `.RequireCel(...)` endpoint filters, `ICelProgramCache`, `AddCellyJson(...)`, and zero-copy `Results.Extensions.CelJson(CelValue)`.
+- Multi-targeting for `net10.0` and `net11.0` (with `runtime-async=on` on `net11.0`).
+- Root `AGENTS.md` documenting repository invariants, build/test commands, and documentation workflows.
+
+## [0.1.0] - 2026-11-28
+
+### Added
+- Initial release of `Celly.Json`:
+  - Lazy, minimal-allocation `System.Text.Json` CEL activation (`JsonElement`, `JsonDocument`, `JsonNode`) with `Utf8JsonWriter` serialization (`CelJsonWriter`).
+  - JSON Schema static type-checking (`JsonSchemaEnv`, `JsonSchemaEnv.Create<T>()`) and schema-driven cost estimation (`JsonSchemaCostEstimator`).
+  - `JsonLibrary` (`json.parse` / `json.stringify`), typed evaluation helpers, and NDJSON streaming helpers.
+
+[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/bradwestness/Celly.Json/compare/v1.0.1...v1.1.0
+[1.0.1]: https://github.com/bradwestness/Celly.Json/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/bradwestness/Celly.Json/compare/v0.2.0...v1.0.0
+[0.2.0]: https://github.com/bradwestness/Celly.Json/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/bradwestness/Celly.Json/releases/tag/v0.1.0

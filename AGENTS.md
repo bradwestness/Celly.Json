@@ -64,4 +64,5 @@ dotnet run --project benchmarks/Celly.Json.Benchmarks/Celly.Json.Benchmarks.cspr
 ## Releases
 
 - Releases are automated via `.github/workflows/release.yml` using **NuGet.org OIDC Trusted Publishing** (`NUGET_USER` repository variable).
-- Pushing a SemVer tag (`v1.0.0`, `v1.0.1`, `v1.1.0-preview.1`) verifies formatting, builds, runs all unit tests on `net10.0` and `net11.0`, packs and pushes all three packages (`Celly.Json`, `Celly.Json.AspNetCore`, and `Celly.Json.Query` `.nupkg` + `.snupkg`) in lockstep, and creates a GitHub Release with auto-generated notes.
+- Update `CHANGELOG.md` (Keep a Changelog format) under the target version heading before tagging a release.
+- Pushing a SemVer tag (`v1.0.0`, `v1.0.1`, `v1.1.0-preview.1`) verifies formatting, builds, runs all unit tests on `net10.0` and `net11.0`, packs and pushes all three packages (`Celly.Json`, `Celly.Json.AspNetCore`, and `Celly.Json.Query` `.nupkg` + `.snupkg`) in lockstep, and creates a GitHub Release using the matching section from `CHANGELOG.md` (falling back to auto-generated notes if absent).
