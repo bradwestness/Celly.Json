@@ -63,5 +63,5 @@ public class QueryTranslationBenchmarks
 
     [Benchmark]
     public CelSqlQuery EndToEnd_ParseAndCosmosSql()
-        => CelSqlQueryTranslator.Translate(Expression, CelQueryDialects.Cosmos, rootSource: "c");
+        => CelSqlQueryTranslator.Translate(Expression, CelQueryDialects.Cosmos, rootSource: "c", cache: CelQueryCache.Disabled);
 }

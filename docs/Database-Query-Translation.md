@@ -178,3 +178,27 @@ In `CelLinqExpressionTranslator`, resolution follows this exact precedence order
 4. **`[CelPropertyName("...")]`** — exact ordinal match.
 5. **`[JsonPropertyName("...")]`** — exact ordinal match.
 6. **CLR property name** — case-insensitive fallback.
+
+---
+
+## Query & Expression Caching (`CelQueryCache`)
+
+String-based translation APIs (`CelSqlQueryTranslator.Translate`, `TranslateOrderBy`, `MongoFilterTranslator.Translate`, `CelLinqExpressionTranslator.Translate`, `WhereCel`, `OrderByCel`, `ThenByCel`) automatically cache results in a bounded, thread-safe LRU cache (`CelQueryCache.Default`, 1,024 entries). Because `CelFieldMapping` and `CelLinqMapping<T>` are immutable, passing a new mapping instance always gets a distinct cache key and can never serve stale results.
+
+You can pass a dedicated `CelQueryCache` instance (e.g., per-tenant or custom capacity), opt out with `CelQueryCache.Disabled`, or call `CelQueryCache.Default.Clear()`:
+
+```csharp
+// Cached automatically via CelQueryCache.Default:
+var orders = await dbContext.Orders
+    .WhereCel("tier in ['pro', 'enterprise'] && total >= 100", policy: policy, mapping: map)
+    .ToListAsync();
+
+// Opt out for high-cardinality one-off filters:
+var oneOff = await dbContext.Orders
+    .WhereCel($"externalId == '{requestId}'", cache: CelQueryCache.Disabled)
+    .ToListAsync();
+
+// Or use a dedicated bounded LRU cache:
+var customCache = new CelQueryCache(maxEntries: 2048);
+CelSqlQuery pg = CelSqlQueryTranslator.Translate("tier == 'pro'", CelQueryDialects.PostgresJsonb, rootSource: "doc", cache: customCache);
+```

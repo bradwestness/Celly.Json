@@ -180,6 +180,13 @@ public sealed class CelQueryPolicyAndMappingTests : IDisposable
             CelSqlQueryTranslator.Translate("internalSecret == 'x'", CelQueryDialects.PostgresJsonb, mapping: map));
         Assert.Throws<CelQueryTranslationException>(() =>
             MongoFilterTranslator.Translate("internalSecret == 'x'", mapping: map));
+
+        // Immutable copy-on-write: adding a mapping does not mutate the original instance
+        CelFieldMapping extended = map.Map("extra", "meta.extra");
+        Assert.NotSame(map, extended);
+        Assert.Throws<CelQueryTranslationException>(() =>
+            CelSqlQueryTranslator.Translate("extra == 'x'", CelQueryDialects.PostgresJsonb, mapping: map));
+        Assert.Contains("{\"meta\",\"extra\"}", CelSqlQueryTranslator.Translate("extra == 'x'", CelQueryDialects.PostgresJsonb, rootSource: "doc", mapping: extended).WhereClause, StringComparison.Ordinal);
     }
 
     [Fact]

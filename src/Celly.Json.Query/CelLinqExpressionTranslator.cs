@@ -50,6 +50,7 @@ public static class CelLinqExpressionTranslator
     /// <summary>
     /// Parses (and optionally type-checks) a CEL expression and translates it into a LINQ predicate
     /// <see cref="Expression{TDelegate}"/> for <typeparamref name="T"/>.
+    /// Uses <see cref="CelQueryCache.Default"/> by default; pass <see cref="CelQueryCache.Disabled"/> to opt out.
     /// </summary>
     [RequiresUnreferencedCode(AotMessage)]
     [RequiresDynamicCode(AotMessage)]
@@ -58,7 +59,19 @@ public static class CelLinqExpressionTranslator
         CelEnv? env = null,
         string? stripRootVariable = null,
         CelQueryPolicy? policy = null,
-        CelLinqMapping<T>? mapping = null)
+        CelLinqMapping<T>? mapping = null,
+        CelQueryCache? cache = null)
+        => (cache ?? CelQueryCache.Default).GetOrTranslateLinq(
+            expression, env, stripRootVariable, policy, mapping);
+
+    [RequiresUnreferencedCode(AotMessage)]
+    [RequiresDynamicCode(AotMessage)]
+    internal static Expression<Func<T, bool>> TranslateCore<T>(
+        string expression,
+        CelEnv? env,
+        string? stripRootVariable,
+        CelQueryPolicy? policy,
+        CelLinqMapping<T>? mapping)
     {
         CelAbstractSyntax ast = ParseAndCheck(expression, env);
         return Translate(ast, stripRootVariable, policy, mapping);
@@ -89,6 +102,7 @@ public static class CelLinqExpressionTranslator
     /// <summary>
     /// Parses (and optionally type-checks) a CEL key expression and translates it into a strongly-typed
     /// LINQ key-selector <see cref="LambdaExpression"/> (<c>Expression&lt;Func&lt;T, TKey&gt;&gt;</c>).
+    /// Uses <see cref="CelQueryCache.Default"/> by default; pass <see cref="CelQueryCache.Disabled"/> to opt out.
     /// </summary>
     [RequiresUnreferencedCode(AotMessage)]
     [RequiresDynamicCode(AotMessage)]
@@ -97,7 +111,19 @@ public static class CelLinqExpressionTranslator
         CelEnv? env = null,
         string? stripRootVariable = null,
         CelQueryPolicy? policy = null,
-        CelLinqMapping<T>? mapping = null)
+        CelLinqMapping<T>? mapping = null,
+        CelQueryCache? cache = null)
+        => (cache ?? CelQueryCache.Default).GetOrTranslateKeySelector(
+            expression, env, stripRootVariable, policy, mapping);
+
+    [RequiresUnreferencedCode(AotMessage)]
+    [RequiresDynamicCode(AotMessage)]
+    internal static LambdaExpression TranslateKeySelectorCore<T>(
+        string expression,
+        CelEnv? env,
+        string? stripRootVariable,
+        CelQueryPolicy? policy,
+        CelLinqMapping<T>? mapping)
     {
         CelAbstractSyntax ast = ParseAndCheck(expression, env);
         return TranslateKeySelector(ast, stripRootVariable, policy, mapping);
@@ -136,10 +162,11 @@ public static class CelLinqExpressionTranslator
         CelEnv? env = null,
         string? stripRootVariable = null,
         CelQueryPolicy? policy = null,
-        CelLinqMapping<T>? mapping = null)
+        CelLinqMapping<T>? mapping = null,
+        CelQueryCache? cache = null)
     {
         ArgumentNullException.ThrowIfNull(source);
-        Expression<Func<T, bool>> predicate = Translate(expression, env, stripRootVariable, policy, mapping);
+        Expression<Func<T, bool>> predicate = Translate(expression, env, stripRootVariable, policy, mapping, cache);
         return source.Where(predicate);
     }
 
@@ -172,15 +199,16 @@ public static class CelLinqExpressionTranslator
         CelEnv? env = null,
         string? stripRootVariable = null,
         CelQueryPolicy? policy = null,
-        CelLinqMapping<T>? mapping = null)
+        CelLinqMapping<T>? mapping = null,
+        CelQueryCache? cache = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         List<CelOrderByClause> clauses = CelOrderByParser.Parse(orderBy);
 
-        IOrderedQueryable<T> ordered = ApplyOrderBy(source, clauses[0].Expression, clauses[0].Descending, isThenBy: false, env, stripRootVariable, policy, mapping);
+        IOrderedQueryable<T> ordered = ApplyOrderBy(source, clauses[0].Expression, clauses[0].Descending, isThenBy: false, env, stripRootVariable, policy, mapping, cache);
         for (int i = 1; i < clauses.Count; i++)
         {
-            ordered = ApplyOrderBy(ordered, clauses[i].Expression, clauses[i].Descending, isThenBy: true, env, stripRootVariable, policy, mapping);
+            ordered = ApplyOrderBy(ordered, clauses[i].Expression, clauses[i].Descending, isThenBy: true, env, stripRootVariable, policy, mapping, cache);
         }
 
         return ordered;
@@ -197,10 +225,11 @@ public static class CelLinqExpressionTranslator
         CelEnv? env = null,
         string? stripRootVariable = null,
         CelQueryPolicy? policy = null,
-        CelLinqMapping<T>? mapping = null)
+        CelLinqMapping<T>? mapping = null,
+        CelQueryCache? cache = null)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return ApplyOrderBy(source, expression, descending: true, isThenBy: false, env, stripRootVariable, policy, mapping);
+        return ApplyOrderBy(source, expression, descending: true, isThenBy: false, env, stripRootVariable, policy, mapping, cache);
     }
 
     /// <summary>
@@ -215,7 +244,8 @@ public static class CelLinqExpressionTranslator
         CelEnv? env = null,
         string? stripRootVariable = null,
         CelQueryPolicy? policy = null,
-        CelLinqMapping<T>? mapping = null)
+        CelLinqMapping<T>? mapping = null,
+        CelQueryCache? cache = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         List<CelOrderByClause> clauses = CelOrderByParser.Parse(orderBy);
@@ -223,7 +253,7 @@ public static class CelLinqExpressionTranslator
         IOrderedQueryable<T> ordered = source;
         foreach (CelOrderByClause clause in clauses)
         {
-            ordered = ApplyOrderBy(ordered, clause.Expression, clause.Descending, isThenBy: true, env, stripRootVariable, policy, mapping);
+            ordered = ApplyOrderBy(ordered, clause.Expression, clause.Descending, isThenBy: true, env, stripRootVariable, policy, mapping, cache);
         }
 
         return ordered;
@@ -240,10 +270,11 @@ public static class CelLinqExpressionTranslator
         CelEnv? env = null,
         string? stripRootVariable = null,
         CelQueryPolicy? policy = null,
-        CelLinqMapping<T>? mapping = null)
+        CelLinqMapping<T>? mapping = null,
+        CelQueryCache? cache = null)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return ApplyOrderBy(source, expression, descending: true, isThenBy: true, env, stripRootVariable, policy, mapping);
+        return ApplyOrderBy(source, expression, descending: true, isThenBy: true, env, stripRootVariable, policy, mapping, cache);
     }
 
     private static CelAbstractSyntax ParseAndCheck(string expression, CelEnv? env)
@@ -279,9 +310,10 @@ public static class CelLinqExpressionTranslator
         CelEnv? env,
         string? stripRootVariable,
         CelQueryPolicy? policy,
-        CelLinqMapping<T>? mapping)
+        CelLinqMapping<T>? mapping,
+        CelQueryCache? cache)
     {
-        LambdaExpression keySelector = TranslateKeySelector(expression, env, stripRootVariable, policy, mapping);
+        LambdaExpression keySelector = TranslateKeySelector(expression, env, stripRootVariable, policy, mapping, cache);
         OrderByMethods methods = s_orderByMethodsCache.GetOrAdd(
             (typeof(T), keySelector.ReturnType),
             QueryableOrderByReflection.Build);

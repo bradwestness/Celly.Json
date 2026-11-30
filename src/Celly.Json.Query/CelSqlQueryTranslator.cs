@@ -24,7 +24,19 @@ public static class CelSqlQueryTranslator
         string rootSource = "c",
         string? stripRootVariable = null,
         CelQueryPolicy? policy = null,
-        CelFieldMapping? mapping = null)
+        CelFieldMapping? mapping = null,
+        CelQueryCache? cache = null)
+        => (cache ?? CelQueryCache.Default).GetOrTranslateSql(
+            expression, dialect, env, rootSource, stripRootVariable, policy, mapping);
+
+    internal static CelSqlQuery TranslateCore(
+        string expression,
+        ICelQueryDialect dialect,
+        CelEnv? env,
+        string rootSource,
+        string? stripRootVariable,
+        CelQueryPolicy? policy,
+        CelFieldMapping? mapping)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expression);
         ArgumentNullException.ThrowIfNull(dialect);
@@ -81,7 +93,19 @@ public static class CelSqlQueryTranslator
         string rootSource = "c",
         string? stripRootVariable = null,
         CelQueryPolicy? policy = null,
-        CelFieldMapping? mapping = null)
+        CelFieldMapping? mapping = null,
+        CelQueryCache? cache = null)
+        => (cache ?? CelQueryCache.Default).GetOrTranslateOrderBy(
+            orderBy, dialect, env, rootSource, stripRootVariable, policy, mapping);
+
+    internal static string TranslateOrderByCore(
+        string orderBy,
+        ICelQueryDialect dialect,
+        CelEnv? env,
+        string rootSource,
+        string? stripRootVariable,
+        CelQueryPolicy? policy,
+        CelFieldMapping? mapping)
     {
         ArgumentNullException.ThrowIfNull(dialect);
         ArgumentException.ThrowIfNullOrWhiteSpace(rootSource);

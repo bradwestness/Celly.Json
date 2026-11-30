@@ -73,3 +73,23 @@ app.MapPost("/eval", (CelProgram program, JsonDocument payload) =>
     return Results.Extensions.CelJson(result);
 });
 ```
+
+---
+
+## Built-in Observability (Metrics & Tracing)
+
+`Celly.Json.AspNetCore` emits zero-dependency `System.Diagnostics.Metrics.Meter` metrics and `ActivitySource` spans that work natively with OpenTelemetry:
+
+```csharp
+builder.Services.AddOpenTelemetry()
+    .WithMetrics(m => m.AddMeter(CellyAspNetCoreTelemetry.MeterName))
+    .WithTracing(t => t.AddSource(CellyAspNetCoreTelemetry.ActivitySourceName));
+```
+
+| Signal | Name | Tags |
+| :--- | :--- | :--- |
+| Counter | `celly.aspnetcore.evaluations` | `celly.source` (`authorization` / `endpoint_filter`), `celly.outcome` (`allowed` / `denied` / `error`) |
+| Histogram | `celly.aspnetcore.evaluation.duration` (`ms`) | `celly.source`, `celly.outcome` |
+| Counter | `celly.aspnetcore.program_cache.lookups` | `celly.cache.result` (`hit` / `miss`) |
+| Counter | `celly.aspnetcore.limit_rejections` | `celly.source`, `celly.limit_type` (`eval_limits`) |
+| Activity | `celly.eval` | `celly.source`, `celly.parse_json_body`, `celly.outcome` |

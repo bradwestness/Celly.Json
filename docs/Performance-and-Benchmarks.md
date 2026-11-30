@@ -38,6 +38,20 @@ Translating `user.age >= 18 && user.active && 'admin' in user.roles && items.exi
 | `Translate_PostgresJsonb` | `1,330.0 ns` | `6.11 KB` |
 | `EndToEnd_ParseAndCosmosSql` | `3,858.1 ns` | `16.84 KB` |
 
+### `CelQueryCache` (Default Non-Blocking LRU vs. Disabled)
+
+256 translations per operation (`CelQueryCache(1024)` with lock-free reads and batched 75% low-water background eviction vs. `CelQueryCache.Disabled`):
+
+| Workload (256 queries/op) | Cache Disabled | Cache Enabled | Impact |
+| :--- | ---: | ---: | :--- |
+| `Sql_LowCardinality` *(32 presets)* | `515.17 µs` / `2.06 MB` | `12.08 µs` / **`0 B`** | **42.6× faster**, zero allocs |
+| `Sql_Mixed80_20` | `467.43 µs` / `1.88 MB` | `11.49 µs` / **`0 B`** | **40.7× faster**, zero allocs |
+| `Sql_HighCardinality` *(0% hit rate)* | `453.15 µs` / `1.90 MB` | `776.88 µs` / `2.17 MB` | `~1.26 µs` overhead/query |
+| `Linq_LowCardinality` *(32 presets)* | `618.24 µs` / `1.81 MB` | `11.42 µs` / **`0 B`** | **54.1× faster**, zero allocs |
+| `Linq_HighCardinality` *(0% hit rate)* | `469.96 µs` / `1.55 MB` | `951.65 µs` / `1.84 MB` | `~1.88 µs` overhead/query |
+
+> Tip: For pure unique-ID/timestamp lookup endpoints with ~0% expression reuse, pass `cache: CelQueryCache.Disabled`.
+
 ---
 
 ## Why It's Fast

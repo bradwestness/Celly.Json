@@ -1,23 +1,31 @@
+using System.Collections.Frozen;
+
 namespace Celly.Json.Query;
 
 /// <summary>
-/// Maps public CEL field paths to underlying JSON document / database field paths
+/// Immutable mapping from public CEL field paths to underlying JSON document / database field paths
 /// for <see cref="CelSqlQueryTranslator"/> and <see cref="MongoFilterTranslator"/>,
 /// decoupling API filter contracts from storage schemas and optionally enforcing an allowlist.
 /// </summary>
 public sealed class CelFieldMapping
 {
-    private readonly Dictionary<string, string[]> _mappings = new(StringComparer.Ordinal);
+    private readonly FrozenDictionary<string, string[]> _mappings;
 
     /// <summary>
-    /// Creates a new <see cref="CelFieldMapping"/>.
+    /// Creates an empty immutable <see cref="CelFieldMapping"/>.
     /// </summary>
     /// <param name="allowUnmapped">
     /// When <see langword="true"/> (default), CEL paths not explicitly mapped pass through unchanged.
     /// When <see langword="false"/>, referencing an unmapped field throws <see cref="CelQueryTranslationException"/>.
     /// </param>
     public CelFieldMapping(bool allowUnmapped = true)
+        : this(FrozenDictionary<string, string[]>.Empty, allowUnmapped)
     {
+    }
+
+    private CelFieldMapping(FrozenDictionary<string, string[]> mappings, bool allowUnmapped)
+    {
+        _mappings = mappings;
         AllowUnmapped = allowUnmapped;
     }
 
@@ -27,8 +35,9 @@ public sealed class CelFieldMapping
     public bool AllowUnmapped { get; }
 
     /// <summary>
-    /// Maps a dotted CEL field path (e.g., <c>"customerName"</c> or <c>"customer.name"</c>)
-    /// to a dotted target storage path (e.g., <c>"user.full_name"</c>).
+    /// Returns a new <see cref="CelFieldMapping"/> with the specified dotted CEL field path
+    /// (e.g., <c>"customerName"</c> or <c>"customer.name"</c>) mapped to a dotted target storage path
+    /// (e.g., <c>"user.full_name"</c>).
     /// </summary>
     public CelFieldMapping Map(string celFieldPath, string targetFieldPath)
     {
@@ -41,12 +50,12 @@ public sealed class CelFieldMapping
             throw new ArgumentException("Target field path must contain at least one segment.", nameof(targetFieldPath));
         }
 
-        _mappings[celFieldPath] = segments;
-        return this;
+        return WithMapping(celFieldPath, segments);
     }
 
     /// <summary>
-    /// Maps a dotted CEL field path to explicit target path segments (useful when a storage field name contains dots).
+    /// Returns a new <see cref="CelFieldMapping"/> with the specified dotted CEL field path mapped
+    /// to explicit target path segments (useful when a storage field name contains dots).
     /// </summary>
     public CelFieldMapping Map(string celFieldPath, IReadOnlyList<string> targetSegments)
     {
@@ -65,8 +74,19 @@ public sealed class CelFieldMapping
             copy[i] = targetSegments[i];
         }
 
-        _mappings[celFieldPath] = copy;
-        return this;
+        return WithMapping(celFieldPath, copy);
+    }
+
+    private CelFieldMapping WithMapping(string celFieldPath, string[] targetSegments)
+    {
+        var next = new Dictionary<string, string[]>(_mappings.Count + 1, StringComparer.Ordinal);
+        foreach (KeyValuePair<string, string[]> kvp in _mappings)
+        {
+            next[kvp.Key] = kvp.Value;
+        }
+
+        next[celFieldPath] = targetSegments;
+        return new CelFieldMapping(next.ToFrozenDictionary(StringComparer.Ordinal), AllowUnmapped);
     }
 
     internal IReadOnlyList<string> Resolve(IReadOnlyList<string> celSegments)

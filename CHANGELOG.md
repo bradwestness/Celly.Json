@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-30
+
+### Added
+- `CelQueryCache` bounded, lock-free-read LRU query cache with non-blocking background eviction in `Celly.Json.Query` — enabled by default via `CelQueryCache.Default` (1,024 entries) across `CelSqlQueryTranslator`, `MongoFilterTranslator`, and `CelLinqExpressionTranslator`, with `CelQueryCache.Disabled` opt-out and custom per-instance caching.
+- `CellyAspNetCoreTelemetry` zero-dependency `Meter` (`Celly.Json.AspNetCore`) and `ActivitySource` (`Celly.Json.AspNetCore`) observability in `Celly.Json.AspNetCore` covering CEL evaluation counts/durations, `CelProgramCache` hit/miss counters, `EvalLimits` cost-budget rejections, and `celly.eval` tracing spans.
+
+### Changed
+- Upgraded `CelProgramCache` in `Celly.Json.AspNetCore` from fill-and-cap to lock-free-read LRU with non-blocking background eviction when `maxEntries` is reached.
+- Made `CelFieldMapping` and `CelLinqMapping<T>` in `Celly.Json.Query` immutable (copy-on-write `FrozenDictionary`) so cached translations can never become stale from post-use mutation.
+
 ## [1.3.0] - 2026-11-30
 
 ### Added
@@ -78,7 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - JSON Schema static type-checking (`JsonSchemaEnv`, `JsonSchemaEnv.Create<T>()`) and schema-driven cost estimation (`JsonSchemaCostEstimator`).
   - `JsonLibrary` (`json.parse` / `json.stringify`), typed evaluation helpers, and NDJSON streaming helpers.
 
-[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/bradwestness/Celly.Json/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/bradwestness/Celly.Json/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/bradwestness/Celly.Json/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/bradwestness/Celly.Json/compare/v1.1.0...v1.1.1

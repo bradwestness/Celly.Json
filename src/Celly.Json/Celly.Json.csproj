@@ -8,6 +8,9 @@
 
   <ItemGroup>
     <PackageReference Include="Celly" />
+    <InternalsVisibleTo Include="Celly.Json.AspNetCore" />
+    <InternalsVisibleTo Include="Celly.Json.Query" />
+    <InternalsVisibleTo Include="Celly.Json.Tests" />
   </ItemGroup>
 
 </Project>

@@ -49,7 +49,18 @@ public static class MongoFilterTranslator
         string? stripRootVariable = null,
         JsonWriterOptions writerOptions = default,
         CelQueryPolicy? policy = null,
-        CelFieldMapping? mapping = null)
+        CelFieldMapping? mapping = null,
+        CelQueryCache? cache = null)
+        => (cache ?? CelQueryCache.Default).GetOrTranslateMongo(
+            expression, env, stripRootVariable, writerOptions, policy, mapping);
+
+    internal static string TranslateCore(
+        string expression,
+        CelEnv? env,
+        string? stripRootVariable,
+        JsonWriterOptions writerOptions,
+        CelQueryPolicy? policy,
+        CelFieldMapping? mapping)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expression);
 

@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-
 namespace Celly.Json.AspNetCore;
 
 /// <summary>
@@ -15,13 +13,13 @@ public interface ICelProgramCache
 }
 
 /// <summary>
-/// Default bounded, thread-safe implementation of <see cref="ICelProgramCache"/>.
+/// Default bounded, lock-free-read LRU implementation of <see cref="ICelProgramCache"/>
+/// with non-blocking batched background eviction.
 /// </summary>
 public sealed class CelProgramCache : ICelProgramCache
 {
     private readonly CelEnv _env;
-    private readonly int _maxEntries;
-    private readonly ConcurrentDictionary<string, CelProgram> _cache = new(StringComparer.Ordinal);
+    private readonly ConcurrentLruCache<string, CelProgram> _cache;
 
     /// <summary>
     /// Creates a new <see cref="CelProgramCache"/> backed by <paramref name="env"/>.
@@ -29,27 +27,28 @@ public sealed class CelProgramCache : ICelProgramCache
     public CelProgramCache(CelEnv env, int maxEntries = 1024)
     {
         ArgumentNullException.ThrowIfNull(env);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxEntries);
         _env = env;
-        _maxEntries = maxEntries;
+        _cache = new ConcurrentLruCache<string, CelProgram>(maxEntries, StringComparer.Ordinal);
     }
+
+    /// <summary>
+    /// Gets the current number of cached programs.
+    /// </summary>
+    public int Count => _cache.Count;
 
     /// <inheritdoc />
     public CelProgram GetOrCompile(string expression)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expression);
 
-        if (_cache.TryGetValue(expression, out CelProgram? existing))
+        if (_cache.TryGet(expression, out CelProgram? existing))
         {
+            CellyAspNetCoreTelemetry.RecordCacheLookup(hit: true);
             return existing;
         }
 
+        CellyAspNetCoreTelemetry.RecordCacheLookup(hit: false);
         CelProgram compiled = _env.Compile(expression);
-        if (_cache.Count < _maxEntries)
-        {
-            return _cache.GetOrAdd(expression, compiled);
-        }
-
-        return compiled;
+        return _cache.Store(expression, compiled);
     }
 }

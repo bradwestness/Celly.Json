@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Celly.Values;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -44,6 +45,9 @@ public sealed class CelEndpointFilter : IEndpointFilter
         CellyJsonAspNetCoreOptions options = httpContext.RequestServices.GetService<CellyJsonAspNetCoreOptions>()
             ?? CellyJsonAspNetCoreOptions.Default;
 
+        using Activity? activity = CellyAspNetCoreTelemetry.StartEvaluationActivity("endpoint_filter", _parseJsonBody);
+        long startTimestamp = Stopwatch.GetTimestamp();
+
         CelProgram program = cache is not null
             ? cache.GetOrCompile(_expression)
             : CelEnv.Default.Compile(_expression);
@@ -58,6 +62,8 @@ public sealed class CelEndpointFilter : IEndpointFilter
         CelValue result = options.EvalLimits is null
             ? program.Eval(activation)
             : program.Eval(activation, options.EvalLimits);
+
+        CellyAspNetCoreTelemetry.RecordEvaluation(activity, "endpoint_filter", result, options.EvalLimits is not null, startTimestamp);
 
         if (result is BoolValue { Value: true })
         {

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Celly.Values;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -60,6 +61,9 @@ public sealed class CelAuthorizationHandler(
             return;
         }
 
+        using Activity? activity = CellyAspNetCoreTelemetry.StartEvaluationActivity("authorization", requirement.ParseJsonBody);
+        long startTimestamp = Stopwatch.GetTimestamp();
+
         CelProgram program = _programCache.GetOrCompile(requirement.Expression);
 
         using HttpContextActivation activation = await HttpContextActivation.CreateAsync(
@@ -72,6 +76,8 @@ public sealed class CelAuthorizationHandler(
         CelValue result = _options.EvalLimits is null
             ? program.Eval(activation)
             : program.Eval(activation, _options.EvalLimits);
+
+        CellyAspNetCoreTelemetry.RecordEvaluation(activity, "authorization", result, _options.EvalLimits is not null, startTimestamp);
 
         if (result is BoolValue { Value: true })
         {
