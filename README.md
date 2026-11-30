@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/bradwestness/Celly.Json/main/assets/logo.png" alt="Celly.Json Logo" width="128" height="128" />
+</p>
+
 # Celly.Json
 
 [![CI](https://github.com/bradwestness/Celly.Json/actions/workflows/ci.yml/badge.svg)](https://github.com/bradwestness/Celly.Json/actions/workflows/ci.yml)
