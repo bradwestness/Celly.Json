@@ -1,0 +1,42 @@
+version: 2
+updates:
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      testcontainers:
+        patterns:
+          - "Testcontainers.*"
+      test-and-benchmark:
+        patterns:
+          - "xunit*"
+          - "Microsoft.NET.Test.Sdk"
+          - "coverlet.*"
+          - "BenchmarkDotNet"
+      database-drivers:
+        patterns:
+          - "Microsoft.Azure.Cosmos"
+          - "Microsoft.Data.*"
+          - "Microsoft.EntityFrameworkCore.*"
+          - "MongoDB.Driver"
+          - "Npgsql"
+          - "Newtonsoft.Json"
+          - "System.Security.Cryptography.Pkcs"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
