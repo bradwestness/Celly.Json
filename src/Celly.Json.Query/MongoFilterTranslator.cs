@@ -47,7 +47,9 @@ public static class MongoFilterTranslator
         string expression,
         CelEnv? env = null,
         string? stripRootVariable = null,
-        JsonWriterOptions writerOptions = default)
+        JsonWriterOptions writerOptions = default,
+        CelQueryPolicy? policy = null,
+        CelFieldMapping? mapping = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expression);
 
@@ -67,7 +69,7 @@ public static class MongoFilterTranslator
             }
         }
 
-        return Translate(parsed.Ast, stripRootVariable, writerOptions);
+        return Translate(parsed.Ast, stripRootVariable, writerOptions, policy, mapping);
     }
 
     /// <summary>
@@ -76,16 +78,19 @@ public static class MongoFilterTranslator
     public static string Translate(
         CelAbstractSyntax ast,
         string? stripRootVariable = null,
-        JsonWriterOptions writerOptions = default)
+        JsonWriterOptions writerOptions = default,
+        CelQueryPolicy? policy = null,
+        CelFieldMapping? mapping = null)
     {
         ArgumentNullException.ThrowIfNull(ast);
+        policy?.Validate(ast, stripRootVariable);
 
         ArrayBufferWriter<byte> buffer = RentBuffer();
         try
         {
             using (var writer = new Utf8JsonWriter(buffer, writerOptions))
             {
-                var translator = new Translator(writer, stripRootVariable);
+                var translator = new Translator(writer, stripRootVariable, mapping);
                 translator.WritePredicate(ast.Expr);
             }
 
@@ -97,10 +102,11 @@ public static class MongoFilterTranslator
         }
     }
 
-    private sealed class Translator(Utf8JsonWriter writer, string? stripRootVariable)
+    private sealed class Translator(Utf8JsonWriter writer, string? stripRootVariable, CelFieldMapping? mapping)
     {
         private readonly Utf8JsonWriter _writer = writer;
         private readonly string? _stripRootVariable = stripRootVariable;
+        private readonly CelFieldMapping? _mapping = mapping;
         private string? _elemMatchVar;
 
         public void WritePredicate(Expr expr)
@@ -407,6 +413,11 @@ public static class MongoFilterTranslator
             }
 
             dotPath = string.Join('.', parts);
+            if (_mapping is not null && _elemMatchVar is null)
+            {
+                dotPath = _mapping.ResolveDotPath(dotPath);
+            }
+
             return true;
         }
 

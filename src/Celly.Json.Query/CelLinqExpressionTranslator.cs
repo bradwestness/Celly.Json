@@ -56,10 +56,12 @@ public static class CelLinqExpressionTranslator
     public static Expression<Func<T, bool>> Translate<T>(
         string expression,
         CelEnv? env = null,
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelLinqMapping<T>? mapping = null)
     {
         CelAbstractSyntax ast = ParseAndCheck(expression, env);
-        return Translate<T>(ast, stripRootVariable);
+        return Translate(ast, stripRootVariable, policy, mapping);
     }
 
     /// <summary>
@@ -70,12 +72,15 @@ public static class CelLinqExpressionTranslator
     [RequiresDynamicCode(AotMessage)]
     public static Expression<Func<T, bool>> Translate<T>(
         CelAbstractSyntax ast,
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelLinqMapping<T>? mapping = null)
     {
         ArgumentNullException.ThrowIfNull(ast);
+        policy?.Validate(ast, stripRootVariable);
 
         ParameterExpression rootParam = Expression.Parameter(typeof(T), "x");
-        var ctx = new TranslationContext(rootParam, stripRootVariable);
+        var ctx = new TranslationContext(rootParam, stripRootVariable, mapping);
         Expression body = ctx.TranslateExpr(ast.Expr);
         body = EnsureBoolean(body);
         return Expression.Lambda<Func<T, bool>>(body, rootParam);
@@ -90,10 +95,12 @@ public static class CelLinqExpressionTranslator
     public static LambdaExpression TranslateKeySelector<T>(
         string expression,
         CelEnv? env = null,
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelLinqMapping<T>? mapping = null)
     {
         CelAbstractSyntax ast = ParseAndCheck(expression, env);
-        return TranslateKeySelector<T>(ast, stripRootVariable);
+        return TranslateKeySelector(ast, stripRootVariable, policy, mapping);
     }
 
     /// <summary>
@@ -104,12 +111,15 @@ public static class CelLinqExpressionTranslator
     [RequiresDynamicCode(AotMessage)]
     public static LambdaExpression TranslateKeySelector<T>(
         CelAbstractSyntax ast,
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelLinqMapping<T>? mapping = null)
     {
         ArgumentNullException.ThrowIfNull(ast);
+        policy?.Validate(ast, stripRootVariable);
 
         ParameterExpression rootParam = Expression.Parameter(typeof(T), "x");
-        var ctx = new TranslationContext(rootParam, stripRootVariable);
+        var ctx = new TranslationContext(rootParam, stripRootVariable, mapping);
         Expression body = ctx.TranslateExpr(ast.Expr);
         Type delegateType = typeof(Func<,>).MakeGenericType(typeof(T), body.Type);
         return Expression.Lambda(delegateType, body, rootParam);
@@ -124,10 +134,12 @@ public static class CelLinqExpressionTranslator
         this IQueryable<T> source,
         string expression,
         CelEnv? env = null,
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelLinqMapping<T>? mapping = null)
     {
         ArgumentNullException.ThrowIfNull(source);
-        Expression<Func<T, bool>> predicate = Translate<T>(expression, env, stripRootVariable);
+        Expression<Func<T, bool>> predicate = Translate(expression, env, stripRootVariable, policy, mapping);
         return source.Where(predicate);
     }
 
@@ -139,10 +151,12 @@ public static class CelLinqExpressionTranslator
     public static IQueryable<T> WhereCel<T>(
         this IQueryable<T> source,
         CelAbstractSyntax ast,
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelLinqMapping<T>? mapping = null)
     {
         ArgumentNullException.ThrowIfNull(source);
-        Expression<Func<T, bool>> predicate = Translate<T>(ast, stripRootVariable);
+        Expression<Func<T, bool>> predicate = Translate(ast, stripRootVariable, policy, mapping);
         return source.Where(predicate);
     }
 
@@ -156,15 +170,17 @@ public static class CelLinqExpressionTranslator
         this IQueryable<T> source,
         string orderBy,
         CelEnv? env = null,
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelLinqMapping<T>? mapping = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         List<CelOrderByClause> clauses = CelOrderByParser.Parse(orderBy);
 
-        IOrderedQueryable<T> ordered = ApplyOrderBy(source, clauses[0].Expression, clauses[0].Descending, isThenBy: false, env, stripRootVariable);
+        IOrderedQueryable<T> ordered = ApplyOrderBy(source, clauses[0].Expression, clauses[0].Descending, isThenBy: false, env, stripRootVariable, policy, mapping);
         for (int i = 1; i < clauses.Count; i++)
         {
-            ordered = ApplyOrderBy(ordered, clauses[i].Expression, clauses[i].Descending, isThenBy: true, env, stripRootVariable);
+            ordered = ApplyOrderBy(ordered, clauses[i].Expression, clauses[i].Descending, isThenBy: true, env, stripRootVariable, policy, mapping);
         }
 
         return ordered;
@@ -179,10 +195,12 @@ public static class CelLinqExpressionTranslator
         this IQueryable<T> source,
         string expression,
         CelEnv? env = null,
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelLinqMapping<T>? mapping = null)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return ApplyOrderBy(source, expression, descending: true, isThenBy: false, env, stripRootVariable);
+        return ApplyOrderBy(source, expression, descending: true, isThenBy: false, env, stripRootVariable, policy, mapping);
     }
 
     /// <summary>
@@ -195,7 +213,9 @@ public static class CelLinqExpressionTranslator
         this IOrderedQueryable<T> source,
         string orderBy,
         CelEnv? env = null,
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelLinqMapping<T>? mapping = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         List<CelOrderByClause> clauses = CelOrderByParser.Parse(orderBy);
@@ -203,7 +223,7 @@ public static class CelLinqExpressionTranslator
         IOrderedQueryable<T> ordered = source;
         foreach (CelOrderByClause clause in clauses)
         {
-            ordered = ApplyOrderBy(ordered, clause.Expression, clause.Descending, isThenBy: true, env, stripRootVariable);
+            ordered = ApplyOrderBy(ordered, clause.Expression, clause.Descending, isThenBy: true, env, stripRootVariable, policy, mapping);
         }
 
         return ordered;
@@ -218,10 +238,12 @@ public static class CelLinqExpressionTranslator
         this IOrderedQueryable<T> source,
         string expression,
         CelEnv? env = null,
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelLinqMapping<T>? mapping = null)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return ApplyOrderBy(source, expression, descending: true, isThenBy: true, env, stripRootVariable);
+        return ApplyOrderBy(source, expression, descending: true, isThenBy: true, env, stripRootVariable, policy, mapping);
     }
 
     private static CelAbstractSyntax ParseAndCheck(string expression, CelEnv? env)
@@ -255,9 +277,11 @@ public static class CelLinqExpressionTranslator
         bool descending,
         bool isThenBy,
         CelEnv? env,
-        string? stripRootVariable)
+        string? stripRootVariable,
+        CelQueryPolicy? policy,
+        CelLinqMapping<T>? mapping)
     {
-        LambdaExpression keySelector = TranslateKeySelector<T>(expression, env, stripRootVariable);
+        LambdaExpression keySelector = TranslateKeySelector(expression, env, stripRootVariable, policy, mapping);
         OrderByMethods methods = s_orderByMethodsCache.GetOrAdd(
             (typeof(T), keySelector.ReturnType),
             QueryableOrderByReflection.Build);
@@ -320,10 +344,14 @@ public static class CelLinqExpressionTranslator
 
     [RequiresUnreferencedCode(AotMessage)]
     [RequiresDynamicCode(AotMessage)]
-    private sealed class TranslationContext(ParameterExpression rootParam, string? stripRootVariable)
+    private sealed class TranslationContext(
+        ParameterExpression rootParam,
+        string? stripRootVariable,
+        ICelLinqFieldResolver? mapping)
     {
         private readonly ParameterExpression _rootParam = rootParam;
         private readonly string? _stripRootVariable = stripRootVariable;
+        private readonly ICelLinqFieldResolver? _mapping = mapping;
         private readonly Dictionary<string, ParameterExpression> _scopes = new(StringComparer.Ordinal);
 
         public Expression TranslateExpr(Expr expr)
@@ -362,25 +390,95 @@ public static class CelLinqExpressionTranslator
                 return _rootParam;
             }
 
+            if (_mapping is not null)
+            {
+                if (_mapping.TryResolve(id.Name, _rootParam, out Expression? mapped))
+                {
+                    return mapped;
+                }
+
+                if (!_mapping.AllowUnmapped)
+                {
+                    throw new CelQueryTranslationException($"Field '{id.Name}' is not mapped in CelLinqMapping.");
+                }
+            }
+
             return BindProperty(_rootParam, id.Name);
         }
 
         private Expression TranslateSelect(SelectExpr sel)
         {
-            Expression target = TranslateExpr(sel.Operand);
-            Expression member = BindProperty(target, sel.Field);
-
-            if (sel.TestOnly)
+            if (_mapping is not null && TryExtractRootPath(sel, out string? fullPath) && fullPath is not null)
             {
-                if (!member.Type.IsValueType || Nullable.GetUnderlyingType(member.Type) is not null)
+                if (_mapping.TryResolve(fullPath, _rootParam, out Expression? mapped))
                 {
-                    return Expression.NotEqual(member, Expression.Constant(null, member.Type));
+                    return sel.TestOnly ? BuildPresenceCheck(mapped) : mapped;
                 }
 
-                return Expression.Constant(true);
+                if (!_mapping.AllowUnmapped)
+                {
+                    throw new CelQueryTranslationException($"Field '{fullPath}' is not mapped in CelLinqMapping.");
+                }
             }
 
-            return member;
+            Expression target = TranslateExpr(sel.Operand);
+            Expression member = BindProperty(target, sel.Field);
+            return sel.TestOnly ? BuildPresenceCheck(member) : member;
+        }
+
+        private static Expression BuildPresenceCheck(Expression member)
+        {
+            if (!member.Type.IsValueType || Nullable.GetUnderlyingType(member.Type) is not null)
+            {
+                return Expression.NotEqual(member, Expression.Constant(null, member.Type));
+            }
+
+            return Expression.Constant(true);
+        }
+
+        private bool TryExtractRootPath(Expr expr, out string? path)
+        {
+            var segments = new List<string>();
+            if (!CollectRootSegments(expr, segments))
+            {
+                path = null;
+                return false;
+            }
+
+            path = segments.Count == 0 ? null : string.Join('.', segments);
+            return true;
+        }
+
+        private bool CollectRootSegments(Expr expr, List<string> segments)
+        {
+            switch (expr)
+            {
+                case IdentExpr id:
+                    if (_scopes.ContainsKey(id.Name))
+                    {
+                        return false;
+                    }
+
+                    if (_stripRootVariable is not null && string.Equals(id.Name, _stripRootVariable, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+
+                    segments.Add(id.Name);
+                    return true;
+
+                case SelectExpr sel:
+                    if (!CollectRootSegments(sel.Operand, segments))
+                    {
+                        return false;
+                    }
+
+                    segments.Add(sel.Field);
+                    return true;
+
+                default:
+                    return false;
+            }
         }
 
         private Expression TranslateCall(CallExpr call)
@@ -853,6 +951,7 @@ public static class CelLinqExpressionTranslator
         private static TypeMetadata BuildTypeMetadata(Type type)
         {
             PropertyInfo[] props = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            var celNamed = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
             var jsonNamed = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
             var clrNamed = new Dictionary<string, PropertyInfo>(props.Length, StringComparer.OrdinalIgnoreCase);
             PropertyInfo? countProp = null;
@@ -864,22 +963,34 @@ public static class CelLinqExpressionTranslator
                     continue;
                 }
 
-                JsonPropertyNameAttribute? attr = p.GetCustomAttribute<JsonPropertyNameAttribute>();
-                if (attr is not null)
-                {
-                    jsonNamed.TryAdd(attr.Name, p);
-                }
-
-                clrNamed.TryAdd(p.Name, p);
-
                 if (countProp is null && string.Equals(p.Name, "Count", StringComparison.Ordinal) && p.PropertyType == typeof(int))
                 {
                     countProp = p;
                 }
+
+                if (p.IsDefined(typeof(CelIgnoreAttribute), inherit: true))
+                {
+                    continue;
+                }
+
+                CelPropertyNameAttribute? celAttr = p.GetCustomAttribute<CelPropertyNameAttribute>(inherit: true);
+                if (celAttr is not null)
+                {
+                    celNamed.TryAdd(celAttr.Name, p);
+                }
+
+                JsonPropertyNameAttribute? jsonAttr = p.GetCustomAttribute<JsonPropertyNameAttribute>(inherit: true);
+                if (jsonAttr is not null)
+                {
+                    jsonNamed.TryAdd(jsonAttr.Name, p);
+                }
+
+                clrNamed.TryAdd(p.Name, p);
             }
 
             return new TypeMetadata
             {
+                CelNamedProperties = celNamed.ToFrozenDictionary(StringComparer.Ordinal),
                 JsonNamedProperties = jsonNamed.ToFrozenDictionary(StringComparer.Ordinal),
                 ClrProperties = clrNamed.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
                 CountProperty = countProp,
@@ -927,6 +1038,7 @@ public static class CelLinqExpressionTranslator
 
     private sealed class TypeMetadata
     {
+        public required FrozenDictionary<string, PropertyInfo> CelNamedProperties { get; init; }
         public required FrozenDictionary<string, PropertyInfo> JsonNamedProperties { get; init; }
         public required FrozenDictionary<string, PropertyInfo> ClrProperties { get; init; }
         public required PropertyInfo? CountProperty { get; init; }
@@ -934,9 +1046,14 @@ public static class CelLinqExpressionTranslator
 
         public PropertyInfo? TryBindProperty(string name)
         {
-            if (JsonNamedProperties.TryGetValue(name, out PropertyInfo? prop))
+            if (CelNamedProperties.TryGetValue(name, out PropertyInfo? celProp))
             {
-                return prop;
+                return celProp;
+            }
+
+            if (JsonNamedProperties.TryGetValue(name, out PropertyInfo? jsonProp))
+            {
+                return jsonProp;
             }
 
             return ClrProperties.GetValueOrDefault(name);

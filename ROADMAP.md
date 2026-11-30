@@ -8,10 +8,8 @@ All items follow the project's core principles: **zero unnecessary third-party d
 
 ## Now
 
-Broader API ergonomics, safety guardrails, observability, and query capabilities.
+Broader API ergonomics, observability, and query capabilities.
 
-- **Query safety guardrails (`Celly.Json.Query`)**
-  - Add `CelQueryPolicy` / `CelQueryOptions` to enforce field allowlists/denylists, max AST depth, max `in [...]` list size, and max `exists`/`all` nesting depth before translating untrusted `?filter=` / `?orderBy=` input.
 - **Opt-in query / expression caching (`Celly.Json.Query`)**
   - Bounded cache helper for translated `Expression<Func<T, bool>>` and `CelSqlQuery` templates in high-throughput, multi-tenant APIs.
 - **Built-in observability (`Celly.Json.AspNetCore`)**

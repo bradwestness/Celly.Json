@@ -22,7 +22,9 @@ public static class CelSqlQueryTranslator
         ICelQueryDialect dialect,
         CelEnv? env = null,
         string rootSource = "c",
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelFieldMapping? mapping = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expression);
         ArgumentNullException.ThrowIfNull(dialect);
@@ -43,7 +45,7 @@ public static class CelSqlQueryTranslator
             }
         }
 
-        return Translate(parsed.Ast, dialect, rootSource, stripRootVariable);
+        return Translate(parsed.Ast, dialect, rootSource, stripRootVariable, policy, mapping);
     }
 
     /// <summary>
@@ -53,13 +55,16 @@ public static class CelSqlQueryTranslator
         CelAbstractSyntax ast,
         ICelQueryDialect dialect,
         string rootSource = "c",
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelFieldMapping? mapping = null)
     {
         ArgumentNullException.ThrowIfNull(ast);
         ArgumentNullException.ThrowIfNull(dialect);
         ArgumentException.ThrowIfNullOrWhiteSpace(rootSource);
+        policy?.Validate(ast, stripRootVariable);
 
-        var ctx = new TranslationContext(ast, dialect, rootSource, stripRootVariable);
+        var ctx = new TranslationContext(ast, dialect, rootSource, stripRootVariable, mapping);
         string sql = ctx.TranslatePredicate(ast.Expr);
         return new CelSqlQuery(sql, ctx.Parameters);
     }
@@ -74,7 +79,9 @@ public static class CelSqlQueryTranslator
         ICelQueryDialect dialect,
         CelEnv? env = null,
         string rootSource = "c",
-        string? stripRootVariable = null)
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelFieldMapping? mapping = null)
     {
         ArgumentNullException.ThrowIfNull(dialect);
         ArgumentException.ThrowIfNullOrWhiteSpace(rootSource);
@@ -106,7 +113,9 @@ public static class CelSqlQueryTranslator
                 }
             }
 
-            var ctx = new TranslationContext(parsed.Ast, dialect, rootSource, stripRootVariable);
+            policy?.Validate(parsed.Ast, stripRootVariable);
+
+            var ctx = new TranslationContext(parsed.Ast, dialect, rootSource, stripRootVariable, mapping);
             string keySql = ctx.TranslateExpr(parsed.Ast.Expr, CelQueryValueKind.Unknown);
             if (ctx.Parameters.Count > 0)
             {
@@ -123,12 +132,14 @@ public static class CelSqlQueryTranslator
         CelAbstractSyntax ast,
         ICelQueryDialect dialect,
         string rootSource,
-        string? stripRootVariable)
+        string? stripRootVariable,
+        CelFieldMapping? mapping)
     {
         private readonly CelAbstractSyntax _ast = ast;
         private readonly ICelQueryDialect _dialect = dialect;
         private readonly string _rootSource = rootSource;
         private readonly string? _stripRootVariable = stripRootVariable;
+        private readonly CelFieldMapping? _mapping = mapping;
         private readonly Dictionary<string, string> _iterScopes = new(StringComparer.Ordinal);
         private int _iterCounter;
 
@@ -198,7 +209,8 @@ public static class CelSqlQueryTranslator
                 return _rootSource;
             }
 
-            return _dialect.FormatFieldAccess(_rootSource, [id.Name], ResolveKind(id, expectedKind));
+            IReadOnlyList<string> path = _mapping is not null ? _mapping.Resolve([id.Name]) : [id.Name];
+            return _dialect.FormatFieldAccess(_rootSource, path, ResolveKind(id, expectedKind));
         }
 
         private string TranslateSelect(SelectExpr sel, CelQueryValueKind expectedKind)
@@ -492,7 +504,21 @@ public static class CelSqlQueryTranslator
         private bool TryExtractPath(Expr expr, out string source, out List<string> segments)
         {
             segments = new List<string>(4);
-            return CollectPath(expr, segments, out source);
+            if (!CollectPath(expr, segments, out source))
+            {
+                return false;
+            }
+
+            if (_mapping is not null && segments.Count > 0 && string.Equals(source, _rootSource, StringComparison.Ordinal))
+            {
+                IReadOnlyList<string> resolved = _mapping.Resolve(segments);
+                if (!ReferenceEquals(resolved, segments))
+                {
+                    segments = [.. resolved];
+                }
+            }
+
+            return true;
         }
 
         private bool CollectPath(Expr expr, List<string> segments, out string source)

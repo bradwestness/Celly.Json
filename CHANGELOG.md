@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-30
+
+### Added
+- `CelQueryPolicy` AST safety guardrails in `Celly.Json.Query` (`MaxAstDepth`, `MaxInListSize`, `MaxComprehensionDepth`, `AllowedFields`, `DeniedFields`) enforced before LINQ, SQL, and MongoDB translation.
+- `CelLinqMapping<T>` strongly-typed expression mapper for `CelLinqExpressionTranslator` (supports renaming, nested property flattening, computed expressions, and strict allowlist mode via `AllowUnmappedProperties(false)`).
+- `[CelPropertyName("...")]` and `[CelIgnore]` attributes in `Celly.Json.Query` for controlling CEL property names and hiding sensitive CLR properties from `CelLinqExpressionTranslator` without affecting JSON serialization.
+- `CelFieldMapping` NativeAOT-safe path-to-path field mapper (exact and prefix remapping, plus strict `allowUnmapped: false` mode) for `CelSqlQueryTranslator` and `MongoFilterTranslator`.
+
 ## [1.2.0] - 2026-11-29
 
 ### Added
@@ -70,7 +78,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - JSON Schema static type-checking (`JsonSchemaEnv`, `JsonSchemaEnv.Create<T>()`) and schema-driven cost estimation (`JsonSchemaCostEstimator`).
   - `JsonLibrary` (`json.parse` / `json.stringify`), typed evaluation helpers, and NDJSON streaming helpers.
 
-[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/bradwestness/Celly.Json/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/bradwestness/Celly.Json/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/bradwestness/Celly.Json/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/bradwestness/Celly.Json/compare/v1.0.1...v1.1.0

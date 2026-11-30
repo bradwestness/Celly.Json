@@ -104,6 +104,49 @@ Expression<Func<Order, bool>> predicate =
     CelLinqExpressionTranslator.Translate<Order>("tier in ['pro', 'enterprise'] && total >= 100");
 ```
 
-- Property binding matches `[JsonPropertyName]` attributes first, then falls back to case-insensitive CLR property names.
+- Property binding checks `CelLinqMapping<T>` first, then `[CelPropertyName]` (skipping `[CelIgnore]`), then `[JsonPropertyName]`, then case-insensitive CLR property names.
 - Automatically aligns CEL literals with C# `int`, `decimal`, `double`, `Enum` (by string name or numeric value), `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `timestamp(...)`, and `Nullable<T>` properties so EF Core generates index-friendly SQL.
 - Annotated with `[RequiresUnreferencedCode]` / `[RequiresDynamicCode]` so `CelSqlQueryTranslator` and `MongoFilterTranslator` remain 100% NativeAOT-clean.
+
+---
+
+## Field Mapping & Query Safety Guardrails
+
+When exposing CEL filters or sorting directly to API callers, decouple your public CEL field names from your internal entity/document schema and bound query complexity:
+
+```csharp
+// Strongly-typed LINQ mapper (flattening, computed expressions, strict allowlist)
+var map = new CelLinqMapping<OrderEntity>(allowUnmapped: false)
+    .Map("customerName", o => o.Customer.FullName)
+    .Map("billing.amount", o => o.Total)
+    .Map("itemCount", o => o.Items.Count);
+
+// AST safety policy (works across LINQ, SQL, and MongoDB translators)
+var policy = new CelQueryPolicy
+{
+    MaxAstDepth = 12,
+    MaxInListSize = 50,
+    MaxComprehensionDepth = 1,
+    DeniedFields = new HashSet<string> { "passwordHash", "internal" },
+};
+
+var orders = await dbContext.Orders
+    .WhereCel("customerName == 'Alice' && itemCount >= 2", policy: policy, mapping: map)
+    .OrderByCel("itemCount desc", policy: policy, mapping: map)
+    .ToListAsync();
+```
+
+For `CelSqlQueryTranslator` and `MongoFilterTranslator`, pass a `CelFieldMapping(allowUnmapped: false)` (supports exact path and prefix remapping, 100% NativeAOT-safe) alongside `CelQueryPolicy`:
+
+```csharp
+var fieldMap = new CelFieldMapping(allowUnmapped: false)
+    .Map("customerName", "user.full_name")
+    .Map("customer", "user");
+
+CelSqlQuery pg = CelSqlQueryTranslator.Translate(
+    "customerName == 'Alice' && customer.age >= 18",
+    CelQueryDialects.PostgresJsonb,
+    rootSource: "doc",
+    policy: policy,
+    mapping: fieldMap);
+```
