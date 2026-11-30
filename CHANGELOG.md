@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-11-30
+
+### Fixed
+- `README.md`: replaced raw HTML logo markup (`<p>`/`<img>`) with pure Markdown referencing `assets/icon.png` so the package README renders the logo properly on NuGet.org.
+
 ## [1.5.0] - 2026-11-30
 
 ### Added

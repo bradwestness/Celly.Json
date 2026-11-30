@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/bradwestness/Celly.Json/main/assets/logo.png" alt="Celly.Json Logo" width="128" height="128" />
-</p>
+![Celly.Json Logo](https://raw.githubusercontent.com/bradwestness/Celly.Json/main/assets/icon.png)
 
 # Celly.Json
 
