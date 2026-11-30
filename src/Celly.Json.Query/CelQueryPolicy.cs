@@ -112,91 +112,119 @@ public sealed class CelQueryPolicy
                 return;
 
             case CallExpr call:
-                if (call.Function == "_[_]" &&
-                    call.Args.Count == 2 &&
-                    call.Args[1] is ConstExpr { Value.Kind: ConstantKind.String } &&
-                    TryExtractPath(call, stripRootVariable, iterScopes, out string? indexPath))
-                {
-                    if (indexPath is not null)
-                    {
-                        ValidateFieldPath(indexPath, isComprehensionRange);
-                    }
-
-                    return;
-                }
-
-                if (call.Target is not null)
-                {
-                    Walk(call.Target, depth + 1, comprehensionDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
-                }
-
-                foreach (Expr arg in call.Args)
-                {
-                    Walk(arg, depth + 1, comprehensionDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
-                }
-
+                WalkCall(call, depth, comprehensionDepth, stripRootVariable, iterScopes, isComprehensionRange);
                 return;
 
             case ListExpr list:
-                if (MaxInListSize is int maxList && list.Elements.Count > maxList)
-                {
-                    throw new CelQueryTranslationException(
-                        $"CEL list literal contains {list.Elements.Count} elements, exceeding maximum allowed size of {maxList}.");
-                }
-
-                foreach (Expr element in list.Elements)
-                {
-                    Walk(element, depth + 1, comprehensionDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
-                }
-
+                WalkList(list, depth, comprehensionDepth, stripRootVariable, iterScopes);
                 return;
 
             case ComprehensionExpr comp:
-                int nextCompDepth = comprehensionDepth + 1;
-                if (MaxComprehensionDepth is int maxComp && nextCompDepth > maxComp)
-                {
-                    throw new CelQueryTranslationException(
-                        $"CEL comprehension nesting depth {nextCompDepth} exceeds maximum allowed depth of {maxComp}.");
-                }
-
-                Walk(comp.IterRange, depth + 1, comprehensionDepth, stripRootVariable, iterScopes, isComprehensionRange: true);
-
-                TryExtractPath(comp.IterRange, stripRootVariable, iterScopes, out string? rangePath);
-
-                bool hadIter = iterScopes.TryGetValue(comp.IterVar, out string? prevIter);
-                bool hadAccu = iterScopes.TryGetValue(comp.AccuVar, out string? prevAccu);
-                iterScopes[comp.IterVar] = rangePath;
-                iterScopes[comp.AccuVar] = null;
-
-                try
-                {
-                    Walk(comp.AccuInit, depth + 1, nextCompDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
-                    Walk(comp.LoopCondition, depth + 1, nextCompDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
-                    Walk(comp.LoopStep, depth + 1, nextCompDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
-                    Walk(comp.Result, depth + 1, nextCompDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
-                }
-                finally
-                {
-                    if (hadIter)
-                    {
-                        iterScopes[comp.IterVar] = prevIter;
-                    }
-                    else
-                    {
-                        iterScopes.Remove(comp.IterVar);
-                    }
-
-                    if (hadAccu)
-                    {
-                        iterScopes[comp.AccuVar] = prevAccu;
-                    }
-                    else
-                    {
-                        iterScopes.Remove(comp.AccuVar);
-                    }
-                }
-
+                WalkComprehension(comp, depth, comprehensionDepth, stripRootVariable, iterScopes);
                 return;
+        }
+    }
+
+    private void WalkCall(
+        CallExpr call,
+        int depth,
+        int comprehensionDepth,
+        string? stripRootVariable,
+        Dictionary<string, string?> iterScopes,
+        bool isComprehensionRange)
+    {
+        if (call.Function == "_[_]" &&
+            call.Args.Count == 2 &&
+            call.Args[1] is ConstExpr { Value.Kind: ConstantKind.String } &&
+            TryExtractPath(call, stripRootVariable, iterScopes, out string? indexPath))
+        {
+            if (indexPath is not null)
+            {
+                ValidateFieldPath(indexPath, isComprehensionRange);
+            }
+
+            return;
+        }
+
+        if (call.Target is not null)
+        {
+            Walk(call.Target, depth + 1, comprehensionDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
+        }
+
+        foreach (Expr arg in call.Args)
+        {
+            Walk(arg, depth + 1, comprehensionDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
+        }
+    }
+
+    private void WalkList(
+        ListExpr list,
+        int depth,
+        int comprehensionDepth,
+        string? stripRootVariable,
+        Dictionary<string, string?> iterScopes)
+    {
+        if (MaxInListSize is int maxList && list.Elements.Count > maxList)
+        {
+            throw new CelQueryTranslationException(
+                $"CEL list literal contains {list.Elements.Count} elements, exceeding maximum allowed size of {maxList}.");
+        }
+
+        foreach (Expr element in list.Elements)
+        {
+            Walk(element, depth + 1, comprehensionDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
+        }
+    }
+
+    private void WalkComprehension(
+        ComprehensionExpr comp,
+        int depth,
+        int comprehensionDepth,
+        string? stripRootVariable,
+        Dictionary<string, string?> iterScopes)
+    {
+        int nextCompDepth = comprehensionDepth + 1;
+        if (MaxComprehensionDepth is int maxComp && nextCompDepth > maxComp)
+        {
+            throw new CelQueryTranslationException(
+                $"CEL comprehension nesting depth {nextCompDepth} exceeds maximum allowed depth of {maxComp}.");
+        }
+
+        Walk(comp.IterRange, depth + 1, comprehensionDepth, stripRootVariable, iterScopes, isComprehensionRange: true);
+
+        TryExtractPath(comp.IterRange, stripRootVariable, iterScopes, out string? rangePath);
+
+        bool hadIter = iterScopes.TryGetValue(comp.IterVar, out string? prevIter);
+        bool hadAccu = iterScopes.TryGetValue(comp.AccuVar, out string? prevAccu);
+        iterScopes[comp.IterVar] = rangePath;
+        iterScopes[comp.AccuVar] = null;
+
+        try
+        {
+            Walk(comp.AccuInit, depth + 1, nextCompDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
+            Walk(comp.LoopCondition, depth + 1, nextCompDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
+            Walk(comp.LoopStep, depth + 1, nextCompDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
+            Walk(comp.Result, depth + 1, nextCompDepth, stripRootVariable, iterScopes, isComprehensionRange: false);
+        }
+        finally
+        {
+            if (hadIter)
+            {
+                iterScopes[comp.IterVar] = prevIter;
+            }
+            else
+            {
+                iterScopes.Remove(comp.IterVar);
+            }
+
+            if (hadAccu)
+            {
+                iterScopes[comp.AccuVar] = prevAccu;
+            }
+            else
+            {
+                iterScopes.Remove(comp.AccuVar);
+            }
         }
     }
 

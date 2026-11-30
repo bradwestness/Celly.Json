@@ -29,7 +29,11 @@ Guidance for AI agents and contributors working in this repository.
 3. **NativeAOT & Trimming:** Both libraries enable `IsAotCompatible`, `IsTrimmable`, `EnableAotAnalyzer`, and `EnableTrimAnalyzer`. Keep all hot paths and default APIs AOT-safe; annotate any reflection-based convenience overloads with `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, and provide AOT-safe `JsonTypeInfo<T>` equivalents.
 4. **Multi-targeting & `.NET 11` Runtime Async:** All projects inherit `<TargetFrameworks>net10.0;net11.0</TargetFrameworks>` from root `Directory.Build.props`. `net11.0` builds automatically enable `<Features>$(Features);runtime-async=on</Features>`.
 5. **Strict build quality:** `TreatWarningsAsErrors`, `Nullable`, `AnalysisLevel=latest-recommended`, `EnforceCodeStyleInBuild`, and `GenerateDocumentationFile` (on `src/`) are all enforced. Every public API must have XML doc comments.
-6. **Test coverage floor:** CI enforces a minimum **90% line coverage** per package (`Celly.Json`, `Celly.Json.AspNetCore`, `Celly.Json.Query`) on unit tests (`--filter "Category!=Integration"`). New features or bug fixes must include unit tests keeping every package at or above the 90% floor.
+6. **Code maintainability & anti-god-class guardrails:**
+   - Roslyn code metrics are enforced as build errors on `src/` via `src/.globalconfig` and `src/CodeMetricsConfig.txt` (`CA1502` cyclomatic complexity <= 20, `CA1505` maintainability index >= 20, `CA1506` class coupling <= 50).
+   - Keep **one primary public type per file** (only group tiny, tightly coupled companion records/extensions when natural).
+   - Treat **~500 lines** as a soft ceiling per type/file: when a class grows past ~500 lines or approaches coupling/complexity limits, decompose by **responsibility into distinct internal collaborating types** (never mechanically split a single god class across `partial class` files just to shrink file line counts).
+7. **Test coverage floor:** CI enforces a minimum **90% line coverage** per package (`Celly.Json`, `Celly.Json.AspNetCore`, `Celly.Json.Query`) on unit tests (`--filter "Category!=Integration"`). New features or bug fixes must include unit tests keeping every package at or above the 90% floor.
 
 ## Documentation Rules
 

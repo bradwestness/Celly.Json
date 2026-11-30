@@ -275,6 +275,11 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
             }
 
             // 5. Implicit object / array / enum / const when "type" is omitted
+            return CompileImplicitSchema(schema, path, costPath);
+        }
+
+        private CelType CompileImplicitSchema(JsonElement schema, string path, string costPath)
+        {
             if (schema.TryGetProperty("properties", out _) ||
                 schema.TryGetProperty("additionalProperties", out _) ||
                 schema.TryGetProperty("patternProperties", out _) ||

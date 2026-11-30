@@ -1,11 +1,8 @@
 using System.Collections;
-using System.Collections.Concurrent;
-using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
-using System.Text.Json.Serialization;
 using Celly.Ast;
 using Celly.Parsing;
 
@@ -19,33 +16,8 @@ namespace Celly.Json.Query;
 /// </summary>
 public static class CelLinqExpressionTranslator
 {
-    private const string AotMessage =
+    internal const string AotMessage =
         "LINQ expression tree construction uses reflection to bind CLR properties and generic Enumerable methods.";
-
-    private static readonly PropertyInfo s_stringLength = typeof(string).GetProperty(nameof(string.Length))!;
-    private static readonly MethodInfo s_stringStartsWith = typeof(string).GetMethod(nameof(string.StartsWith), [typeof(string)])!;
-    private static readonly MethodInfo s_stringEndsWith = typeof(string).GetMethod(nameof(string.EndsWith), [typeof(string)])!;
-    private static readonly MethodInfo s_stringContains = typeof(string).GetMethod(nameof(string.Contains), [typeof(string)])!;
-
-    private static readonly MethodInfo s_enumerableAny2 = typeof(Enumerable)
-        .GetMethods(BindingFlags.Public | BindingFlags.Static)
-        .Single(m => m.Name == nameof(Enumerable.Any) && m.GetParameters().Length == 2);
-
-    private static readonly MethodInfo s_enumerableAll = typeof(Enumerable)
-        .GetMethods(BindingFlags.Public | BindingFlags.Static)
-        .Single(m => m.Name == nameof(Enumerable.All) && m.GetParameters().Length == 2);
-
-    private static readonly MethodInfo s_enumerableContains = typeof(Enumerable)
-        .GetMethods(BindingFlags.Public | BindingFlags.Static)
-        .Single(m => m.Name == nameof(Enumerable.Contains) && m.GetParameters().Length == 2);
-
-    private static readonly MethodInfo s_enumerableCount = typeof(Enumerable)
-        .GetMethods(BindingFlags.Public | BindingFlags.Static)
-        .Single(m => m.Name == nameof(Enumerable.Count) && m.GetParameters().Length == 1);
-
-    private static readonly ConcurrentDictionary<Type, TypeMetadata> s_typeCache = new();
-    private static readonly ConcurrentDictionary<Type, ElementMethods> s_elementMethodsCache = new();
-    private static readonly ConcurrentDictionary<(Type SourceType, Type KeyType), OrderByMethods> s_orderByMethodsCache = new();
 
     /// <summary>
     /// Parses (and optionally type-checks) a CEL expression and translates it into a LINQ predicate
@@ -314,9 +286,7 @@ public static class CelLinqExpressionTranslator
         CelQueryCache? cache)
     {
         LambdaExpression keySelector = TranslateKeySelector(expression, env, stripRootVariable, policy, mapping, cache);
-        OrderByMethods methods = s_orderByMethodsCache.GetOrAdd(
-            (typeof(T), keySelector.ReturnType),
-            QueryableOrderByReflection.Build);
+        CelLinqMetadataCache.OrderByMethods methods = CelLinqMetadataCache.GetOrderByMethods(typeof(T), keySelector.ReturnType);
 
         MethodInfo method = (isThenBy, descending) switch
         {
@@ -328,35 +298,6 @@ public static class CelLinqExpressionTranslator
 
         MethodCallExpression call = Expression.Call(method, source.Expression, Expression.Quote(keySelector));
         return (IOrderedQueryable<T>)source.Provider.CreateQuery<T>(call);
-    }
-
-    [RequiresUnreferencedCode(AotMessage)]
-    [RequiresDynamicCode(AotMessage)]
-    private static class QueryableOrderByReflection
-    {
-        private static readonly MethodInfo s_orderBy = typeof(Queryable)
-            .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(m => m.Name == nameof(Queryable.OrderBy) && m.GetParameters().Length == 2);
-
-        private static readonly MethodInfo s_orderByDescending = typeof(Queryable)
-            .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(m => m.Name == nameof(Queryable.OrderByDescending) && m.GetParameters().Length == 2);
-
-        private static readonly MethodInfo s_thenBy = typeof(Queryable)
-            .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(m => m.Name == nameof(Queryable.ThenBy) && m.GetParameters().Length == 2);
-
-        private static readonly MethodInfo s_thenByDescending = typeof(Queryable)
-            .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(m => m.Name == nameof(Queryable.ThenByDescending) && m.GetParameters().Length == 2);
-
-        public static OrderByMethods Build((Type SourceType, Type KeyType) key) => new()
-        {
-            OrderBy = s_orderBy.MakeGenericMethod(key.SourceType, key.KeyType),
-            OrderByDescending = s_orderByDescending.MakeGenericMethod(key.SourceType, key.KeyType),
-            ThenBy = s_thenBy.MakeGenericMethod(key.SourceType, key.KeyType),
-            ThenByDescending = s_thenByDescending.MakeGenericMethod(key.SourceType, key.KeyType),
-        };
     }
 
     private static Expression EnsureBoolean(Expression expr)
@@ -516,135 +457,114 @@ public static class CelLinqExpressionTranslator
         private Expression TranslateCall(CallExpr call)
         {
             string fn = call.Function;
+            int argc = call.Args.Count;
 
-            if (fn == "_&&_" && call.Args.Count == 2)
+            return fn switch
             {
-                return Expression.AndAlso(EnsureBoolean(TranslateExpr(call.Args[0])), EnsureBoolean(TranslateExpr(call.Args[1])));
-            }
+                "_&&_" when argc == 2 => Expression.AndAlso(EnsureBoolean(TranslateExpr(call.Args[0])), EnsureBoolean(TranslateExpr(call.Args[1]))),
+                "_||_" when argc == 2 => Expression.OrElse(EnsureBoolean(TranslateExpr(call.Args[0])), EnsureBoolean(TranslateExpr(call.Args[1]))),
+                "!_" when argc == 1 => Expression.Not(EnsureBoolean(TranslateExpr(call.Args[0]))),
+                "_==_" or "_!=_" or "_<_" or "_<=_" or "_>_" or "_>=_" when argc == 2 => TranslateComparison(fn, call.Args[0], call.Args[1]),
+                "_+_" or "_-_" or "_*_" or "_/_" or "_%_" when argc == 2 => TranslateArithmetic(fn, call.Args[0], call.Args[1]),
+                "-_" when argc == 1 => Expression.Negate(TranslateExpr(call.Args[0])),
+                "_?_:_" when argc == 3 => TranslateConditional(call.Args[0], call.Args[1], call.Args[2]),
+                "_[_]" when argc == 2 && call.Args[1] is ConstExpr { Value.Kind: ConstantKind.String } keyConst => BindProperty(TranslateExpr(call.Args[0]), keyConst.Value.StringValue),
+                "@in" when argc == 2 => TranslateIn(call.Args[0], call.Args[1]),
+                "startsWith" or "endsWith" or "contains" => TranslateStringMethod(fn, call),
+                "size" => TranslateSize(TranslateExpr(call.Target ?? (argc == 1 ? call.Args[0] : throw new CelQueryTranslationException("Invalid 'size' call.")))),
+                "timestamp" when call.Target is null && argc == 1 && call.Args[0] is ConstExpr { Value.Kind: ConstantKind.String } tsConst => TranslateTimestamp(tsConst.Value.StringValue),
+                _ => throw new CelQueryTranslationException($"Unsupported CEL function '{fn}' for LINQ translation."),
+            };
+        }
 
-            if (fn == "_||_" && call.Args.Count == 2)
+        private BinaryExpression TranslateComparison(string fn, Expr leftAst, Expr rightAst)
+        {
+            Expression left = TranslateExpr(leftAst);
+            Expression right = TranslateExpr(rightAst);
+            (left, right) = CelLinqScalarCoercer.AlignTypes(left, right);
+
+            if (fn is "_<_" or "_<=_" or "_>_" or "_>=_")
             {
-                return Expression.OrElse(EnsureBoolean(TranslateExpr(call.Args[0])), EnsureBoolean(TranslateExpr(call.Args[1])));
-            }
-
-            if (fn == "!_" && call.Args.Count == 1)
-            {
-                return Expression.Not(EnsureBoolean(TranslateExpr(call.Args[0])));
-            }
-
-            if (fn is "_==_" or "_!=_" or "_<_" or "_<=_" or "_>_" or "_>=_" && call.Args.Count == 2)
-            {
-                Expression left = TranslateExpr(call.Args[0]);
-                Expression right = TranslateExpr(call.Args[1]);
-                (left, right) = AlignTypes(left, right);
-
-                if (fn is "_<_" or "_<=_" or "_>_" or "_>=_")
+                Type nonNullType = Nullable.GetUnderlyingType(left.Type) ?? left.Type;
+                if (nonNullType.IsEnum)
                 {
-                    Type nonNullType = Nullable.GetUnderlyingType(left.Type) ?? left.Type;
-                    if (nonNullType.IsEnum)
-                    {
-                        Type underlying = Enum.GetUnderlyingType(nonNullType);
-                        Type numericType = Nullable.GetUnderlyingType(left.Type) is not null
-                            ? typeof(Nullable<>).MakeGenericType(underlying)
-                            : underlying;
-                        left = ConvertToTargetType(left, numericType);
-                        right = ConvertToTargetType(right, numericType);
-                    }
+                    Type underlying = Enum.GetUnderlyingType(nonNullType);
+                    Type numericType = Nullable.GetUnderlyingType(left.Type) is not null
+                        ? typeof(Nullable<>).MakeGenericType(underlying)
+                        : underlying;
+                    left = CelLinqScalarCoercer.ConvertToTargetType(left, numericType);
+                    right = CelLinqScalarCoercer.ConvertToTargetType(right, numericType);
                 }
-
-                return fn switch
-                {
-                    "_==_" => Expression.Equal(left, right),
-                    "_!=_" => Expression.NotEqual(left, right),
-                    "_<_" => Expression.LessThan(left, right),
-                    "_<=_" => Expression.LessThanOrEqual(left, right),
-                    "_>_" => Expression.GreaterThan(left, right),
-                    "_>=_" => Expression.GreaterThanOrEqual(left, right),
-                    _ => throw new InvalidOperationException(),
-                };
             }
 
-            if (fn is "_+_" or "_-_" or "_*_" or "_/_" or "_%_" && call.Args.Count == 2)
+            return fn switch
             {
-                Expression left = TranslateExpr(call.Args[0]);
-                Expression right = TranslateExpr(call.Args[1]);
-                (left, right) = AlignTypes(left, right);
+                "_==_" => Expression.Equal(left, right),
+                "_!=_" => Expression.NotEqual(left, right),
+                "_<_" => Expression.LessThan(left, right),
+                "_<=_" => Expression.LessThanOrEqual(left, right),
+                "_>_" => Expression.GreaterThan(left, right),
+                "_>=_" => Expression.GreaterThanOrEqual(left, right),
+                _ => throw new InvalidOperationException(),
+            };
+        }
 
-                return fn switch
-                {
-                    "_+_" => Expression.Add(left, right),
-                    "_-_" => Expression.Subtract(left, right),
-                    "_*_" => Expression.Multiply(left, right),
-                    "_/_" => Expression.Divide(left, right),
-                    "_%_" => Expression.Modulo(left, right),
-                    _ => throw new InvalidOperationException(),
-                };
-            }
+        private BinaryExpression TranslateArithmetic(string fn, Expr leftAst, Expr rightAst)
+        {
+            Expression left = TranslateExpr(leftAst);
+            Expression right = TranslateExpr(rightAst);
+            (left, right) = CelLinqScalarCoercer.AlignTypes(left, right);
 
-            if (fn == "-_" && call.Args.Count == 1)
+            return fn switch
             {
-                return Expression.Negate(TranslateExpr(call.Args[0]));
-            }
+                "_+_" => Expression.Add(left, right),
+                "_-_" => Expression.Subtract(left, right),
+                "_*_" => Expression.Multiply(left, right),
+                "_/_" => Expression.Divide(left, right),
+                "_%_" => Expression.Modulo(left, right),
+                _ => throw new InvalidOperationException(),
+            };
+        }
 
-            if (fn == "_?_:_" && call.Args.Count == 3)
+        private ConditionalExpression TranslateConditional(Expr condAst, Expr trueAst, Expr falseAst)
+        {
+            Expression cond = EnsureBoolean(TranslateExpr(condAst));
+            Expression whenTrue = TranslateExpr(trueAst);
+            Expression whenFalse = TranslateExpr(falseAst);
+            (whenTrue, whenFalse) = CelLinqScalarCoercer.AlignTypes(whenTrue, whenFalse);
+            return Expression.Condition(cond, whenTrue, whenFalse);
+        }
+
+        private MethodCallExpression TranslateStringMethod(string fn, CallExpr call)
+        {
+            Expr targetAst = call.Target ?? (call.Args.Count == 2 ? call.Args[0] : throw new CelQueryTranslationException($"Invalid '{fn}' call."));
+            Expr argAst = call.Target is not null ? call.Args[0] : call.Args[1];
+
+            Expression target = TranslateExpr(targetAst);
+            Expression arg = TranslateExpr(argAst);
+            MethodInfo method = fn switch
             {
-                Expression cond = EnsureBoolean(TranslateExpr(call.Args[0]));
-                Expression whenTrue = TranslateExpr(call.Args[1]);
-                Expression whenFalse = TranslateExpr(call.Args[2]);
-                (whenTrue, whenFalse) = AlignTypes(whenTrue, whenFalse);
-                return Expression.Condition(cond, whenTrue, whenFalse);
-            }
+                "startsWith" => CelLinqMetadataCache.StringStartsWith,
+                "endsWith" => CelLinqMetadataCache.StringEndsWith,
+                "contains" => CelLinqMetadataCache.StringContains,
+                _ => throw new InvalidOperationException(),
+            };
 
-            if (fn == "_[_]" && call.Args.Count == 2 && call.Args[1] is ConstExpr { Value.Kind: ConstantKind.String } keyConst)
+            return Expression.Call(target, method, arg);
+        }
+
+        private static ConstantExpression TranslateTimestamp(string literal)
+        {
+            if (!DateTimeOffset.TryParse(
+                    literal,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal,
+                    out DateTimeOffset dto))
             {
-                Expression target = TranslateExpr(call.Args[0]);
-                return BindProperty(target, keyConst.Value.StringValue);
+                throw new CelQueryTranslationException($"Invalid ISO-8601 timestamp literal '{literal}'.");
             }
 
-            if (fn == "@in" && call.Args.Count == 2)
-            {
-                return TranslateIn(call.Args[0], call.Args[1]);
-            }
-
-            if (fn is "startsWith" or "endsWith" or "contains")
-            {
-                Expr targetAst = call.Target ?? (call.Args.Count == 2 ? call.Args[0] : throw new CelQueryTranslationException($"Invalid '{fn}' call."));
-                Expr argAst = call.Target is not null ? call.Args[0] : call.Args[1];
-
-                Expression target = TranslateExpr(targetAst);
-                Expression arg = TranslateExpr(argAst);
-                MethodInfo method = fn switch
-                {
-                    "startsWith" => s_stringStartsWith,
-                    "endsWith" => s_stringEndsWith,
-                    "contains" => s_stringContains,
-                    _ => throw new InvalidOperationException(),
-                };
-
-                return Expression.Call(target, method, arg);
-            }
-
-            if (fn == "size")
-            {
-                Expr targetAst = call.Target ?? (call.Args.Count == 1 ? call.Args[0] : throw new CelQueryTranslationException("Invalid 'size' call."));
-                return TranslateSize(TranslateExpr(targetAst));
-            }
-
-            if (fn == "timestamp" && call.Target is null && call.Args.Count == 1 && call.Args[0] is ConstExpr { Value.Kind: ConstantKind.String } tsConst)
-            {
-                if (!DateTimeOffset.TryParse(
-                        tsConst.Value.StringValue,
-                        CultureInfo.InvariantCulture,
-                        DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal,
-                        out DateTimeOffset dto))
-                {
-                    throw new CelQueryTranslationException($"Invalid ISO-8601 timestamp literal '{tsConst.Value.StringValue}'.");
-                }
-
-                return Expression.Constant(dto, typeof(DateTimeOffset));
-            }
-
-            throw new CelQueryTranslationException($"Unsupported CEL function '{fn}' for LINQ translation.");
+            return Expression.Constant(dto, typeof(DateTimeOffset));
         }
 
         private Expression TranslateIn(Expr needleAst, Expr haystackAst)
@@ -659,7 +579,7 @@ public static class CelLinqExpressionTranslator
 
                 Expression needle = TranslateExpr(needleAst);
                 Type elemType = needle.Type;
-                ElementMethods methods = GetElementMethods(elemType);
+                CelLinqMetadataCache.ElementMethods methods = CelLinqMetadataCache.GetElementMethods(elemType);
                 var list = (IList)Activator.CreateInstance(methods.ListType, listExpr.Elements.Count)!;
 
                 foreach (Expr el in listExpr.Elements)
@@ -669,8 +589,8 @@ public static class CelLinqExpressionTranslator
                         throw new CelQueryTranslationException("LINQ 'in' list literal requires constant elements.");
                     }
 
-                    object? raw = ExtractConstantObject(c.Value);
-                    list.Add(ConvertValue(raw, elemType));
+                    object? raw = CelLinqScalarCoercer.ExtractConstantObject(c.Value);
+                    list.Add(CelLinqScalarCoercer.ConvertValue(raw, elemType));
                 }
 
                 return Expression.Call(methods.ContainsMethod, Expression.Constant(list, methods.ListType), needle);
@@ -678,13 +598,13 @@ public static class CelLinqExpressionTranslator
 
             // Case 2: value in collectionProp -> collectionProp.Contains(value)
             Expression haystack = TranslateExpr(haystackAst);
-            Type collectionElemType = GetTypeMetadata(haystack.Type).EnumerableElementType
+            Type collectionElemType = CelLinqMetadataCache.GetTypeMetadata(haystack.Type).EnumerableElementType
                 ?? throw new CelQueryTranslationException($"Cannot translate 'in' over non-enumerable type '{haystack.Type.Name}'.");
 
             Expression needleExpr = TranslateExpr(needleAst);
-            needleExpr = ConvertToTargetType(needleExpr, collectionElemType);
+            needleExpr = CelLinqScalarCoercer.ConvertToTargetType(needleExpr, collectionElemType);
 
-            ElementMethods haystackMethods = GetElementMethods(collectionElemType);
+            CelLinqMetadataCache.ElementMethods haystackMethods = CelLinqMetadataCache.GetElementMethods(collectionElemType);
             return Expression.Call(haystackMethods.ContainsMethod, haystack, needleExpr);
         }
 
@@ -692,7 +612,7 @@ public static class CelLinqExpressionTranslator
         {
             if (target.Type == typeof(string))
             {
-                return Expression.Property(target, s_stringLength);
+                return Expression.Property(target, CelLinqMetadataCache.StringLength);
             }
 
             if (target.Type.IsArray)
@@ -700,7 +620,7 @@ public static class CelLinqExpressionTranslator
                 return Expression.ArrayLength(target);
             }
 
-            TypeMetadata metadata = GetTypeMetadata(target.Type);
+            CelLinqMetadataCache.TypeMetadata metadata = CelLinqMetadataCache.GetTypeMetadata(target.Type);
             if (metadata.CountProperty is not null)
             {
                 return Expression.Property(target, metadata.CountProperty);
@@ -708,7 +628,7 @@ public static class CelLinqExpressionTranslator
 
             if (metadata.EnumerableElementType is not null)
             {
-                return Expression.Call(GetElementMethods(metadata.EnumerableElementType).CountMethod, target);
+                return Expression.Call(CelLinqMetadataCache.GetElementMethods(metadata.EnumerableElementType).CountMethod, target);
             }
 
             throw new CelQueryTranslationException($"Cannot translate size() on type '{target.Type.Name}'.");
@@ -728,7 +648,7 @@ public static class CelLinqExpressionTranslator
             }
 
             Expression range = TranslateExpr(comp.IterRange);
-            Type elemType = GetTypeMetadata(range.Type).EnumerableElementType
+            Type elemType = CelLinqMetadataCache.GetTypeMetadata(range.Type).EnumerableElementType
                 ?? throw new CelQueryTranslationException($"Comprehension target '{range.Type.Name}' is not enumerable.");
 
             var stepCall = (CallExpr)comp.LoopStep;
@@ -744,7 +664,7 @@ public static class CelLinqExpressionTranslator
             {
                 Expression predBody = EnsureBoolean(TranslateExpr(predicateAst));
                 LambdaExpression lambda = Expression.Lambda(predBody, iterParam);
-                ElementMethods methods = GetElementMethods(elemType);
+                CelLinqMetadataCache.ElementMethods methods = CelLinqMetadataCache.GetElementMethods(elemType);
                 MethodInfo method = isExists ? methods.AnyMethod : methods.AllMethod;
                 return Expression.Call(method, range, lambda);
             }
@@ -764,7 +684,7 @@ public static class CelLinqExpressionTranslator
         private static MemberExpression BindProperty(Expression target, string name)
         {
             Type targetType = target.Type;
-            PropertyInfo? prop = GetTypeMetadata(targetType).TryBindProperty(name);
+            PropertyInfo? prop = CelLinqMetadataCache.GetTypeMetadata(targetType).TryBindProperty(name);
             if (prop is not null)
             {
                 return Expression.Property(target, prop);
@@ -772,340 +692,5 @@ public static class CelLinqExpressionTranslator
 
             throw new CelQueryTranslationException($"Property '{name}' was not found on CLR type '{targetType.Name}'.");
         }
-
-        private static (Expression Left, Expression Right) AlignTypes(Expression left, Expression right)
-        {
-            if (left.Type == right.Type)
-            {
-                return (left, right);
-            }
-
-            // Null constant on either side
-            if (right is ConstantExpression { Value: null })
-            {
-                return (left, Expression.Constant(null, left.Type));
-            }
-
-            if (left is ConstantExpression { Value: null })
-            {
-                return (Expression.Constant(null, right.Type), right);
-            }
-
-            // Prefer converting a constant literal to match the property's exact CLR type (keeps EF Core SQL index-friendly)
-            if (right is ConstantExpression rc)
-            {
-                return (left, Expression.Constant(ConvertValue(rc.Value, left.Type), left.Type));
-            }
-
-            if (left is ConstantExpression lc)
-            {
-                return (Expression.Constant(ConvertValue(lc.Value, right.Type), right.Type), right);
-            }
-
-            // Lift non-nullable T to Nullable<T> if the other side is Nullable<T>
-            if (Nullable.GetUnderlyingType(left.Type) == right.Type)
-            {
-                return (left, Expression.Convert(right, left.Type));
-            }
-
-            if (Nullable.GetUnderlyingType(right.Type) == left.Type)
-            {
-                return (Expression.Convert(left, right.Type), right);
-            }
-
-            // Numeric widening (e.g. int + long, int + double, int + decimal)
-            Type promoted = PromoteNumericType(left.Type, right.Type);
-            return (ConvertToTargetType(left, promoted), ConvertToTargetType(right, promoted));
-        }
-
-        private static Expression ConvertToTargetType(Expression expr, Type targetType)
-        {
-            if (expr.Type == targetType)
-            {
-                return expr;
-            }
-
-            if (expr is ConstantExpression c)
-            {
-                return Expression.Constant(ConvertValue(c.Value, targetType), targetType);
-            }
-
-            return Expression.Convert(expr, targetType);
-        }
-
-        private static object? ConvertValue(object? value, Type targetType)
-        {
-            if (value is null)
-            {
-                return null;
-            }
-
-            Type nonNullTarget = Nullable.GetUnderlyingType(targetType) ?? targetType;
-            if (value.GetType() == nonNullTarget)
-            {
-                return value;
-            }
-
-            if (nonNullTarget.IsEnum)
-            {
-                if (value is string enumStr)
-                {
-                    if (Enum.TryParse(nonNullTarget, enumStr, ignoreCase: true, out object? parsed))
-                    {
-                        return parsed;
-                    }
-
-                    throw new CelQueryTranslationException($"Cannot convert string '{enumStr}' to enum '{nonNullTarget.Name}'.");
-                }
-
-                Type underlying = Enum.GetUnderlyingType(nonNullTarget);
-                try
-                {
-                    object numeric = Convert.ChangeType(value, underlying, CultureInfo.InvariantCulture);
-                    return Enum.ToObject(nonNullTarget, numeric);
-                }
-                catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
-                {
-                    throw new CelQueryTranslationException($"Cannot convert value '{value}' to enum '{nonNullTarget.Name}'.", ex);
-                }
-            }
-
-            if (nonNullTarget == typeof(Guid))
-            {
-                if (value is string guidStr && Guid.TryParse(guidStr, out Guid guid))
-                {
-                    return guid;
-                }
-
-                throw new CelQueryTranslationException($"Cannot convert value '{value}' to Guid.");
-            }
-
-            if (nonNullTarget == typeof(DateTimeOffset))
-            {
-                if (value is DateTime dt)
-                {
-                    return new DateTimeOffset(dt);
-                }
-
-                if (value is string dtoStr && DateTimeOffset.TryParse(
-                        dtoStr,
-                        CultureInfo.InvariantCulture,
-                        DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal,
-                        out DateTimeOffset dto))
-                {
-                    return dto;
-                }
-
-                throw new CelQueryTranslationException($"Cannot convert value '{value}' to DateTimeOffset.");
-            }
-
-            if (nonNullTarget == typeof(DateTime))
-            {
-                if (value is DateTimeOffset dto)
-                {
-                    return dto.UtcDateTime;
-                }
-
-                if (value is string dtStr && DateTime.TryParse(
-                        dtStr,
-                        CultureInfo.InvariantCulture,
-                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
-                        out DateTime dt))
-                {
-                    return dt;
-                }
-
-                throw new CelQueryTranslationException($"Cannot convert value '{value}' to DateTime.");
-            }
-
-            if (nonNullTarget == typeof(DateOnly))
-            {
-                if (value is string dateStr && DateOnly.TryParse(dateStr, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
-                {
-                    return date;
-                }
-
-                throw new CelQueryTranslationException($"Cannot convert value '{value}' to DateOnly.");
-            }
-
-            if (nonNullTarget == typeof(TimeOnly))
-            {
-                if (value is string timeStr && TimeOnly.TryParse(timeStr, CultureInfo.InvariantCulture, DateTimeStyles.None, out TimeOnly time))
-                {
-                    return time;
-                }
-
-                throw new CelQueryTranslationException($"Cannot convert value '{value}' to TimeOnly.");
-            }
-
-            try
-            {
-                return Convert.ChangeType(value, nonNullTarget, CultureInfo.InvariantCulture);
-            }
-            catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
-            {
-                throw new CelQueryTranslationException($"Cannot convert value '{value}' to '{nonNullTarget.Name}'.", ex);
-            }
-        }
-
-        private static object? ExtractConstantObject(CelConstant c) => c.Kind switch
-        {
-            ConstantKind.Null => null,
-            ConstantKind.Bool => c.BoolValue,
-            ConstantKind.Int => c.IntValue,
-            ConstantKind.Uint => c.UintValue,
-            ConstantKind.Double => c.DoubleValue,
-            ConstantKind.String => c.StringValue,
-            _ => throw new CelQueryTranslationException($"Unsupported constant kind '{c.Kind}'."),
-        };
-
-        private static Type PromoteNumericType(Type a, Type b)
-        {
-            bool isNullable = Nullable.GetUnderlyingType(a) is not null || Nullable.GetUnderlyingType(b) is not null;
-            Type ua = Nullable.GetUnderlyingType(a) ?? a;
-            Type ub = Nullable.GetUnderlyingType(b) ?? b;
-
-            Type core = (ua == typeof(decimal) || ub == typeof(decimal)) ? typeof(decimal)
-                : (ua == typeof(double) || ub == typeof(double)) ? typeof(double)
-                : (ua == typeof(float) || ub == typeof(float)) ? typeof(float)
-                : (ua == typeof(long) || ub == typeof(long)) ? typeof(long)
-                : typeof(int);
-
-            return isNullable ? typeof(Nullable<>).MakeGenericType(core) : core;
-        }
-
-        private static TypeMetadata GetTypeMetadata(Type type)
-            => s_typeCache.GetOrAdd(type, static t => BuildTypeMetadata(t));
-
-        private static ElementMethods GetElementMethods(Type elementType)
-            => s_elementMethodsCache.GetOrAdd(elementType, static t => BuildElementMethods(t));
-
-        private static TypeMetadata BuildTypeMetadata(Type type)
-        {
-            PropertyInfo[] props = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
-            var celNamed = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
-            var jsonNamed = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
-            var clrNamed = new Dictionary<string, PropertyInfo>(props.Length, StringComparer.OrdinalIgnoreCase);
-            PropertyInfo? countProp = null;
-
-            foreach (PropertyInfo p in props)
-            {
-                if (p.GetIndexParameters().Length > 0)
-                {
-                    continue;
-                }
-
-                if (countProp is null && string.Equals(p.Name, "Count", StringComparison.Ordinal) && p.PropertyType == typeof(int))
-                {
-                    countProp = p;
-                }
-
-                if (p.IsDefined(typeof(CelIgnoreAttribute), inherit: true))
-                {
-                    continue;
-                }
-
-                CelPropertyNameAttribute? celAttr = p.GetCustomAttribute<CelPropertyNameAttribute>(inherit: true);
-                if (celAttr is not null)
-                {
-                    celNamed.TryAdd(celAttr.Name, p);
-                }
-
-                JsonPropertyNameAttribute? jsonAttr = p.GetCustomAttribute<JsonPropertyNameAttribute>(inherit: true);
-                if (jsonAttr is not null)
-                {
-                    jsonNamed.TryAdd(jsonAttr.Name, p);
-                }
-
-                clrNamed.TryAdd(p.Name, p);
-            }
-
-            return new TypeMetadata
-            {
-                CelNamedProperties = celNamed.ToFrozenDictionary(StringComparer.Ordinal),
-                JsonNamedProperties = jsonNamed.ToFrozenDictionary(StringComparer.Ordinal),
-                ClrProperties = clrNamed.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
-                CountProperty = countProp,
-                EnumerableElementType = ResolveEnumerableElementType(type),
-            };
-        }
-
-        private static ElementMethods BuildElementMethods(Type elementType) => new()
-        {
-            ListType = typeof(List<>).MakeGenericType(elementType),
-            ContainsMethod = s_enumerableContains.MakeGenericMethod(elementType),
-            AnyMethod = s_enumerableAny2.MakeGenericMethod(elementType),
-            AllMethod = s_enumerableAll.MakeGenericMethod(elementType),
-            CountMethod = s_enumerableCount.MakeGenericMethod(elementType),
-        };
-
-        private static Type? ResolveEnumerableElementType(Type type)
-        {
-            if (type == typeof(string))
-            {
-                return null;
-            }
-
-            if (type.IsArray)
-            {
-                return type.GetElementType();
-            }
-
-            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>))
-            {
-                return type.GetGenericArguments()[0];
-            }
-
-            foreach (Type iface in type.GetInterfaces())
-            {
-                if (iface.IsGenericType && iface.GetGenericTypeDefinition() == typeof(IEnumerable<>))
-                {
-                    return iface.GetGenericArguments()[0];
-                }
-            }
-
-            return null;
-        }
-    }
-
-    private sealed class TypeMetadata
-    {
-        public required FrozenDictionary<string, PropertyInfo> CelNamedProperties { get; init; }
-        public required FrozenDictionary<string, PropertyInfo> JsonNamedProperties { get; init; }
-        public required FrozenDictionary<string, PropertyInfo> ClrProperties { get; init; }
-        public required PropertyInfo? CountProperty { get; init; }
-        public required Type? EnumerableElementType { get; init; }
-
-        public PropertyInfo? TryBindProperty(string name)
-        {
-            if (CelNamedProperties.TryGetValue(name, out PropertyInfo? celProp))
-            {
-                return celProp;
-            }
-
-            if (JsonNamedProperties.TryGetValue(name, out PropertyInfo? jsonProp))
-            {
-                return jsonProp;
-            }
-
-            return ClrProperties.GetValueOrDefault(name);
-        }
-    }
-
-    private sealed class ElementMethods
-    {
-        public required Type ListType { get; init; }
-        public required MethodInfo ContainsMethod { get; init; }
-        public required MethodInfo AnyMethod { get; init; }
-        public required MethodInfo AllMethod { get; init; }
-        public required MethodInfo CountMethod { get; init; }
-    }
-
-    private sealed class OrderByMethods
-    {
-        public required MethodInfo OrderBy { get; init; }
-        public required MethodInfo OrderByDescending { get; init; }
-        public required MethodInfo ThenBy { get; init; }
-        public required MethodInfo ThenByDescending { get; init; }
     }
 }

@@ -95,6 +95,16 @@ public static class CelJsonWriter
                 writer.WriteNumberValue(e.Number);
                 break;
 
+            default:
+                WriteCompositeOrSpecial(writer, value);
+                break;
+        }
+    }
+
+    private static void WriteCompositeOrSpecial(Utf8JsonWriter writer, CelValue value)
+    {
+        switch (value)
+        {
             case OptionalValue opt:
                 if (opt.HasValue)
                 {
@@ -124,34 +134,11 @@ public static class CelJsonWriter
                 break;
 
             case ListValue list:
-                writer.WriteStartArray();
-                IReadOnlyList<CelValue> elements = list.Elements;
-                for (int idx = 0; idx < elements.Count; idx++)
-                {
-                    Write(writer, elements[idx]);
-                }
-
-                writer.WriteEndArray();
+                WriteList(writer, list);
                 break;
 
             case MapValue map:
-                writer.WriteStartObject();
-                IReadOnlyList<CelValue> keys = map.Keys;
-                for (int idx = 0; idx < keys.Count; idx++)
-                {
-                    CelValue key = keys[idx];
-                    WritePropertyName(writer, key);
-                    if (map.TryGet(key, out CelValue? entryValue))
-                    {
-                        Write(writer, entryValue);
-                    }
-                    else
-                    {
-                        writer.WriteNullValue();
-                    }
-                }
-
-                writer.WriteEndObject();
+                WriteMap(writer, map);
                 break;
 
             case ErrorValue err:
@@ -163,6 +150,39 @@ public static class CelJsonWriter
             default:
                 throw new InvalidOperationException($"Cannot serialize CEL value of type '{value.Type.Name}' to JSON.");
         }
+    }
+
+    private static void WriteList(Utf8JsonWriter writer, ListValue list)
+    {
+        writer.WriteStartArray();
+        IReadOnlyList<CelValue> elements = list.Elements;
+        for (int idx = 0; idx < elements.Count; idx++)
+        {
+            Write(writer, elements[idx]);
+        }
+
+        writer.WriteEndArray();
+    }
+
+    private static void WriteMap(Utf8JsonWriter writer, MapValue map)
+    {
+        writer.WriteStartObject();
+        IReadOnlyList<CelValue> keys = map.Keys;
+        for (int idx = 0; idx < keys.Count; idx++)
+        {
+            CelValue key = keys[idx];
+            WritePropertyName(writer, key);
+            if (map.TryGet(key, out CelValue? entryValue))
+            {
+                Write(writer, entryValue);
+            }
+            else
+            {
+                writer.WriteNullValue();
+            }
+        }
+
+        writer.WriteEndObject();
     }
 
     /// <summary>

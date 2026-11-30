@@ -257,137 +257,112 @@ public static class CelSqlQueryTranslator
         private string TranslateCall(CallExpr call, CelQueryValueKind expectedKind)
         {
             string fn = call.Function;
+            int argc = call.Args.Count;
 
-            // Logical operators
-            if (fn == "_&&_" && call.Args.Count == 2)
+            return fn switch
             {
-                return $"({TranslatePredicate(call.Args[0])} AND {TranslatePredicate(call.Args[1])})";
+                "_&&_" when argc == 2 => $"({TranslatePredicate(call.Args[0])} AND {TranslatePredicate(call.Args[1])})",
+                "_||_" when argc == 2 => $"({TranslatePredicate(call.Args[0])} OR {TranslatePredicate(call.Args[1])})",
+                "!_" when argc == 1 => $"(NOT ({TranslatePredicate(call.Args[0])}))",
+                "_==_" when argc == 2 => TranslateEquality(call.Args[0], call.Args[1], isEqual: true),
+                "_!=_" when argc == 2 => TranslateEquality(call.Args[0], call.Args[1], isEqual: false),
+                "_<_" or "_<=_" or "_>_" or "_>=_" when argc == 2 => TranslateOrderingComparison(fn, call.Args[0], call.Args[1]),
+                "_+_" or "_-_" or "_*_" or "_/_" or "_%_" when argc == 2 => TranslateArithmetic(fn, call.Args[0], call.Args[1], expectedKind),
+                "-_" when argc == 1 => $"(-{TranslateExpr(call.Args[0], ResolveKind(call.Args[0], expectedKind == CelQueryValueKind.Unknown ? CelQueryValueKind.Integer : expectedKind))})",
+                "_?_:_" when argc == 3 => TranslateConditional(call.Args[0], call.Args[1], call.Args[2], expectedKind),
+                "_[_]" when argc == 2 => TranslateIndexer(call, expectedKind),
+                "@in" when argc == 2 => TranslateIn(call.Args[0], call.Args[1]),
+                "startsWith" or "endsWith" or "contains" => TranslateStringMethod(fn, call),
+                "size" => TranslateSize(call),
+                _ => throw new CelQueryTranslationException($"Unsupported CEL function '{fn}' for SQL translation."),
+            };
+        }
+
+        private string TranslateOrderingComparison(string fn, Expr leftExpr, Expr rightExpr)
+        {
+            string op = fn switch
+            {
+                "_<_" => "<",
+                "_<=_" => "<=",
+                "_>_" => ">",
+                "_>=_" => ">=",
+                _ => throw new InvalidOperationException(),
+            };
+
+            CelQueryValueKind inferred = InferComparisonKind(leftExpr, rightExpr);
+            return $"({TranslateExpr(leftExpr, inferred)} {op} {TranslateExpr(rightExpr, inferred)})";
+        }
+
+        private string TranslateArithmetic(string fn, Expr leftExpr, Expr rightExpr, CelQueryValueKind expectedKind)
+        {
+            string op = fn switch
+            {
+                "_+_" => "+",
+                "_-_" => "-",
+                "_*_" => "*",
+                "_/_" => "/",
+                "_%_" => "%",
+                _ => throw new InvalidOperationException(),
+            };
+
+            CelQueryValueKind numKind = InferComparisonKind(leftExpr, rightExpr);
+            if (numKind == CelQueryValueKind.Unknown)
+            {
+                numKind = expectedKind is CelQueryValueKind.Integer or CelQueryValueKind.Number ? expectedKind : CelQueryValueKind.Number;
             }
 
-            if (fn == "_||_" && call.Args.Count == 2)
+            return $"({TranslateExpr(leftExpr, numKind)} {op} {TranslateExpr(rightExpr, numKind)})";
+        }
+
+        private string TranslateConditional(Expr condExpr, Expr trueExpr, Expr falseExpr, CelQueryValueKind expectedKind)
+        {
+            string cond = TranslatePredicate(condExpr);
+            CelQueryValueKind branchKind = InferComparisonKind(trueExpr, falseExpr);
+            if (branchKind == CelQueryValueKind.Unknown)
             {
-                return $"({TranslatePredicate(call.Args[0])} OR {TranslatePredicate(call.Args[1])})";
+                branchKind = expectedKind;
             }
 
-            if (fn == "!_" && call.Args.Count == 1)
+            return _dialect.FormatConditional(cond, TranslateExpr(trueExpr, branchKind), TranslateExpr(falseExpr, branchKind));
+        }
+
+        private string TranslateIndexer(CallExpr call, CelQueryValueKind expectedKind)
+        {
+            if (TryExtractPath(call, out string src, out List<string> path) && path.Count > 0)
             {
-                return $"(NOT ({TranslatePredicate(call.Args[0])}))";
+                return _dialect.FormatFieldAccess(src, path, ResolveKind(call, expectedKind));
             }
 
-            // Equality / inequality (with NULL handling)
-            if ((fn == "_==_" || fn == "_!=_") && call.Args.Count == 2)
+            throw new CelQueryTranslationException("Only constant string key indexing on JSON paths is supported in SQL translation.");
+        }
+
+        private string TranslateStringMethod(string fn, CallExpr call)
+        {
+            Expr target = call.Target ?? (call.Args.Count == 2 ? call.Args[0] : throw new CelQueryTranslationException($"Invalid '{fn}' call."));
+            Expr arg = call.Target is not null ? call.Args[0] : call.Args[1];
+
+            string targetSql = TranslateExpr(target, CelQueryValueKind.Text);
+            string argSql = TranslateExpr(arg, CelQueryValueKind.Text);
+
+            return fn switch
             {
-                return TranslateEquality(call.Args[0], call.Args[1], isEqual: fn == "_==_");
+                "startsWith" => _dialect.FormatStringStartsWith(targetSql, argSql),
+                "endsWith" => _dialect.FormatStringEndsWith(targetSql, argSql),
+                "contains" => _dialect.FormatStringContains(targetSql, argSql),
+                _ => throw new InvalidOperationException(),
+            };
+        }
+
+        private string TranslateSize(CallExpr call)
+        {
+            Expr target = call.Target ?? (call.Args.Count == 1 ? call.Args[0] : throw new CelQueryTranslationException("Invalid 'size' call."));
+            if (!TryExtractPath(target, out string src, out List<string> path) || path.Count == 0)
+            {
+                throw new CelQueryTranslationException("size() is only supported on JSON field paths in SQL translation.");
             }
 
-            // Ordering comparisons
-            if (fn is "_<_" or "_<=_" or "_>_" or "_>=_" && call.Args.Count == 2)
-            {
-                string op = fn switch
-                {
-                    "_<_" => "<",
-                    "_<=_" => "<=",
-                    "_>_" => ">",
-                    "_>=_" => ">=",
-                    _ => throw new InvalidOperationException(),
-                };
-
-                CelQueryValueKind inferred = InferComparisonKind(call.Args[0], call.Args[1]);
-                string left = TranslateExpr(call.Args[0], inferred);
-                string right = TranslateExpr(call.Args[1], inferred);
-                return $"({left} {op} {right})";
-            }
-
-            // Arithmetic
-            if (fn is "_+_" or "_-_" or "_*_" or "_/_" or "_%_" && call.Args.Count == 2)
-            {
-                string op = fn switch
-                {
-                    "_+_" => "+",
-                    "_-_" => "-",
-                    "_*_" => "*",
-                    "_/_" => "/",
-                    "_%_" => "%",
-                    _ => throw new InvalidOperationException(),
-                };
-
-                CelQueryValueKind numKind = InferComparisonKind(call.Args[0], call.Args[1]);
-                if (numKind == CelQueryValueKind.Unknown)
-                {
-                    numKind = expectedKind is CelQueryValueKind.Integer or CelQueryValueKind.Number ? expectedKind : CelQueryValueKind.Number;
-                }
-
-                return $"({TranslateExpr(call.Args[0], numKind)} {op} {TranslateExpr(call.Args[1], numKind)})";
-            }
-
-            if (fn == "-_" && call.Args.Count == 1)
-            {
-                CelQueryValueKind numKind = ResolveKind(call.Args[0], expectedKind == CelQueryValueKind.Unknown ? CelQueryValueKind.Integer : expectedKind);
-                return $"(-{TranslateExpr(call.Args[0], numKind)})";
-            }
-
-            // Ternary
-            if (fn == "_?_:_" && call.Args.Count == 3)
-            {
-                string cond = TranslatePredicate(call.Args[0]);
-                CelQueryValueKind branchKind = InferComparisonKind(call.Args[1], call.Args[2]);
-                if (branchKind == CelQueryValueKind.Unknown)
-                {
-                    branchKind = expectedKind;
-                }
-
-                return _dialect.FormatConditional(cond, TranslateExpr(call.Args[1], branchKind), TranslateExpr(call.Args[2], branchKind));
-            }
-
-            // Indexer: obj['field']
-            if (fn == "_[_]" && call.Args.Count == 2)
-            {
-                if (TryExtractPath(call, out string src, out List<string> path) && path.Count > 0)
-                {
-                    return _dialect.FormatFieldAccess(src, path, ResolveKind(call, expectedKind));
-                }
-
-                throw new CelQueryTranslationException("Only constant string key indexing on JSON paths is supported in SQL translation.");
-            }
-
-            // Membership: `@in`
-            if (fn == "@in" && call.Args.Count == 2)
-            {
-                return TranslateIn(call.Args[0], call.Args[1]);
-            }
-
-            // String member functions
-            if (fn is "startsWith" or "endsWith" or "contains")
-            {
-                Expr target = call.Target ?? (call.Args.Count == 2 ? call.Args[0] : throw new CelQueryTranslationException($"Invalid '{fn}' call."));
-                Expr arg = call.Target is not null ? call.Args[0] : call.Args[1];
-
-                string targetSql = TranslateExpr(target, CelQueryValueKind.Text);
-                string argSql = TranslateExpr(arg, CelQueryValueKind.Text);
-
-                return fn switch
-                {
-                    "startsWith" => _dialect.FormatStringStartsWith(targetSql, argSql),
-                    "endsWith" => _dialect.FormatStringEndsWith(targetSql, argSql),
-                    "contains" => _dialect.FormatStringContains(targetSql, argSql),
-                    _ => throw new InvalidOperationException(),
-                };
-            }
-
-            // size(x)
-            if (fn == "size")
-            {
-                Expr target = call.Target ?? (call.Args.Count == 1 ? call.Args[0] : throw new CelQueryTranslationException("Invalid 'size' call."));
-                if (!TryExtractPath(target, out string src, out List<string> path) || path.Count == 0)
-                {
-                    throw new CelQueryTranslationException("size() is only supported on JSON field paths in SQL translation.");
-                }
-
-                CelQueryValueKind kind = ResolveKind(target, CelQueryValueKind.Unknown);
-                return _dialect.FormatSize(src, path, kind);
-            }
-
-            throw new CelQueryTranslationException($"Unsupported CEL function '{fn}' for SQL translation.");
+            CelQueryValueKind kind = ResolveKind(target, CelQueryValueKind.Unknown);
+            return _dialect.FormatSize(src, path, kind);
         }
 
         private string TranslateEquality(Expr leftExpr, Expr rightExpr, bool isEqual)
