@@ -150,3 +150,31 @@ CelSqlQuery pg = CelSqlQueryTranslator.Translate(
     policy: policy,
     mapping: fieldMap);
 ```
+
+### Property Attributes & Binding Precedence
+
+For simple model-level renames or hiding sensitive properties without affecting JSON serialization, annotate CLR properties directly with `[CelPropertyName]` and `[CelIgnore]`:
+
+```csharp
+public sealed class AccountEntity
+{
+    [CelPropertyName("handle")]
+    [JsonPropertyName("user_name")]
+    public string UserName { get; set; } = string.Empty;
+
+    [CelIgnore]
+    public string PasswordHash { get; set; } = string.Empty;
+}
+
+// Queries "handle" -> AccountEntity.UserName; referencing "passwordHash" throws CelQueryTranslationException.
+var results = dbContext.Accounts.WhereCel("handle == 'ada'").ToList();
+```
+
+In `CelLinqExpressionTranslator`, resolution follows this exact precedence order:
+
+1. **`CelQueryPolicy`** — validated first against the raw CEL AST before any mapping or binding.
+2. **`CelLinqMapping<T>`** — checked before reflection/attributes; an explicit `.Map(...)` always wins (even over `[CelIgnore]` or `[CelPropertyName]`). When `allowUnmapped: false`, unmapped fields fail here.
+3. **`[CelIgnore]`** — excludes the property from automatic reflection binding.
+4. **`[CelPropertyName("...")]`** — exact ordinal match.
+5. **`[JsonPropertyName("...")]`** — exact ordinal match.
+6. **CLR property name** — case-insensitive fallback.
