@@ -121,4 +121,36 @@ public sealed class PostgresJsonbDialectTests
         Assert.Throws<CelQueryTranslationException>(() =>
             CelSqlQueryTranslator.TranslateOrderBy("user.age + 1 desc", CelQueryDialects.PostgresJsonb, rootSource: "doc"));
     }
+
+    [Fact]
+    public void PostgresJsonbGin_EmitsContainmentPredicatesForEqualityAndArrayContains()
+    {
+        CelSqlQuery eq = CelSqlQueryTranslator.Translate(
+            "tier == 'pro' && 32 == user.age && user.active == true && 'admin' in user.roles",
+            CelQueryDialects.PostgresJsonbGin,
+            rootSource: "doc");
+
+        Assert.Contains("(doc @> CAST(@p0 AS jsonb))", eq.WhereClause, StringComparison.Ordinal);
+        Assert.Contains("(doc @> CAST(@p1 AS jsonb))", eq.WhereClause, StringComparison.Ordinal);
+        Assert.Contains("(doc @> CAST(@p2 AS jsonb))", eq.WhereClause, StringComparison.Ordinal);
+        Assert.Contains("(doc @> CAST(@p3 AS jsonb))", eq.WhereClause, StringComparison.Ordinal);
+        Assert.Equal("{\"tier\":\"pro\"}", eq.Parameters[0].Value);
+        Assert.Equal("{\"user\":{\"age\":32}}", eq.Parameters[1].Value);
+        Assert.Equal("{\"user\":{\"active\":true}}", eq.Parameters[2].Value);
+        Assert.Equal("{\"user\":{\"roles\":[\"admin\"]}}", eq.Parameters[3].Value);
+
+        // Non-equality, null checks, and standard PostgresJsonb dialect still use #>> / IS NULL
+        CelSqlQuery range = CelSqlQueryTranslator.Translate(
+            "user.age >= 18 && user.email != null",
+            CelQueryDialects.PostgresJsonbGin,
+            rootSource: "doc");
+        Assert.DoesNotContain("@>", range.WhereClause, StringComparison.Ordinal);
+
+        CelSqlQuery standard = CelSqlQueryTranslator.Translate(
+            "tier == 'pro'",
+            CelQueryDialects.PostgresJsonb,
+            rootSource: "doc");
+        Assert.DoesNotContain("@>", standard.WhereClause, StringComparison.Ordinal);
+        Assert.NotEqual(CelQueryDialects.PostgresJsonb.Name, CelQueryDialects.PostgresJsonbGin.Name);
+    }
 }

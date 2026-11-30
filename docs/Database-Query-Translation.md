@@ -53,6 +53,8 @@ CelSqlQuery sqlite = CelSqlQueryTranslator.Translate(expr, CelQueryDialects.Sqli
 
 In `PostgresJsonbDialect`, homogeneous constant `in [...]` list literals (such as `tier in ['pro', 'enterprise']` or `age in [18, 25, 32]`) are translated to a single typed array parameter (`= ANY(@p0)` with `string[]`, `long[]`, `double[]`, or `bool[]`) for better PostgreSQL query-plan caching and fewer parameters.
 
+For tables with a PostgreSQL `jsonb_path_ops` GIN index (`CREATE INDEX ON docs USING GIN (doc jsonb_path_ops)`), use `CelQueryDialects.PostgresJsonbGin` (or `new PostgresJsonbDialect(useGinContainment: true)`) to emit parameterized `@>` containment predicates (`(doc @> CAST(@p0 AS jsonb))`) for constant equality and constant-in-array checks.
+
 ### Combining with `JsonSchemaEnv`
 
 Pass a schema-backed `CelEnv` to `Translate(...)` to validate field paths and resolve ambiguous functions (`size(string)` vs. `size(array)`, `'k' in map` vs. `v in array`) before hitting your database:

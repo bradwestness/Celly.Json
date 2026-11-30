@@ -99,12 +99,13 @@ internal sealed class ConcurrentLruCache<TKey, TValue>
         try
         {
             long gen = Volatile.Read(ref _generation);
-            if (Volatile.Read(ref _count) <= _maxEntries)
+            int countBefore = Volatile.Read(ref _count);
+            if (countBefore <= _maxEntries)
             {
                 return;
             }
 
-            var snapshot = new List<(TKey Key, CacheEntry Entry, long LastAccess)>(Math.Max(1, Volatile.Read(ref _count)));
+            var snapshot = new List<(TKey Key, CacheEntry Entry, long LastAccess)>(Math.Max(1, countBefore));
             foreach (KeyValuePair<TKey, CacheEntry> kvp in _cache)
             {
                 snapshot.Add((kvp.Key, kvp.Value, Volatile.Read(ref kvp.Value.LastAccess)));
@@ -127,6 +128,11 @@ internal sealed class ConcurrentLruCache<TKey, TValue>
                 {
                     DecrementCountClamped(removed);
                 }
+            }
+            else if (countBefore > snapshot.Count && Volatile.Read(ref _generation) == gen)
+            {
+                // Reconcile any positive count drift caused by a concurrent Clear() racing with Store().
+                DecrementCountClamped(countBefore - snapshot.Count);
             }
         }
         finally

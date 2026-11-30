@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
 using System.Text.Json.Serialization.Metadata;
+using System.Text.RegularExpressions;
 using Celly.Checking;
 using Celly.Providers;
 using Celly.Types;
@@ -20,6 +21,7 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
     private sealed class StructSchema
     {
         public Dictionary<string, CelType> Fields { get; } = new(StringComparer.Ordinal);
+        public List<(Regex Pattern, CelType ValueType)>? PatternProperties { get; set; }
         public CelType? AdditionalPropertiesType { get; set; }
     }
 
@@ -166,6 +168,17 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
                 return fieldType;
             }
 
+            if (schema.PatternProperties is not null)
+            {
+                foreach ((Regex pattern, CelType valueType) in schema.PatternProperties)
+                {
+                    if (pattern.IsMatch(fieldName))
+                    {
+                        return valueType;
+                    }
+                }
+            }
+
             return schema.AdditionalPropertiesType;
         }
 
@@ -262,7 +275,10 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
             }
 
             // 5. Implicit object / array / enum / const when "type" is omitted
-            if (schema.TryGetProperty("properties", out _) || schema.TryGetProperty("additionalProperties", out _))
+            if (schema.TryGetProperty("properties", out _) ||
+                schema.TryGetProperty("additionalProperties", out _) ||
+                schema.TryGetProperty("patternProperties", out _) ||
+                schema.TryGetProperty("dependentRequired", out _))
             {
                 return CompileObject(schema, path, costPath);
             }
@@ -491,6 +507,8 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
                 && propsElem.ValueKind == JsonValueKind.Object;
 
             bool hasAdditionalProps = schema.TryGetProperty("additionalProperties", out JsonElement addPropsElem);
+            bool hasPatternProps = schema.TryGetProperty("patternProperties", out JsonElement patternPropsElem)
+                && patternPropsElem.ValueKind == JsonValueKind.Object;
 
             if (!hasProperties)
             {
@@ -498,6 +516,26 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
                 {
                     CelType valueType = CompileSchema(addPropsElem, path + ".*", costPath, fieldName: null);
                     return CelType.Map(CelType.String, valueType);
+                }
+
+                if (hasPatternProps)
+                {
+                    List<(Regex Pattern, CelType ValueType)> patterns = CompilePatternProperties(patternPropsElem, path, costPath);
+                    CelType? common = null;
+                    foreach ((_, CelType valueType) in patterns)
+                    {
+                        if (common is null)
+                        {
+                            common = valueType;
+                        }
+                        else if (!common.Equals(valueType))
+                        {
+                            common = CelType.Dyn;
+                            break;
+                        }
+                    }
+
+                    return CelType.Map(CelType.String, common ?? CelType.Dyn);
                 }
 
                 return CelType.Map(CelType.String, CelType.Dyn);
@@ -512,9 +550,36 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
                 structSchema.Fields[prop.Name] = CompileSchema(prop.Value, $"{path}.{prop.Name}", childCostPath, prop.Name);
             }
 
+            if (hasPatternProps)
+            {
+                structSchema.PatternProperties = CompilePatternProperties(patternPropsElem, path, costPath);
+            }
+
             structSchema.AdditionalPropertiesType = ResolveAdditionalProperties(hasAdditionalProps, addPropsElem, path, costPath);
 
             return CelType.Struct(path);
+        }
+
+        private List<(Regex Pattern, CelType ValueType)> CompilePatternProperties(JsonElement patternPropsElem, string path, string costPath)
+        {
+            var result = new List<(Regex, CelType)>();
+            foreach (JsonProperty prop in patternPropsElem.EnumerateObject())
+            {
+                CelType valueType = CompileSchema(prop.Value, $"{path}.pattern({prop.Name})", costPath, fieldName: null);
+                Regex regex;
+                try
+                {
+                    regex = new Regex(prop.Name, RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+                }
+                catch (NotSupportedException)
+                {
+                    regex = new Regex(prop.Name, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+                }
+
+                result.Add((regex, valueType));
+            }
+
+            return result;
         }
 
         private CelType? ResolveAdditionalProperties(bool hasAdditionalProps, JsonElement addPropsElem, string path, string costPath)

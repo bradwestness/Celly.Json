@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-11-30
+
+### Added
+- PostgreSQL `jsonb` GIN `@>` containment optimization (`CelQueryDialects.PostgresJsonbGin` / `new PostgresJsonbDialect(useGinContainment: true)`) in `Celly.Json.Query`, emitting parameterized `(doc @> CAST(@p0 AS jsonb))` predicates for constant equality and constant-in-array checks.
+- Minimal API query binders (`CelFilter`, `CelOrderBy`, `CelOrderByClauseInfo`) and RFC 9457 `ProblemDetails` endpoint filter (`CelProblemDetailsFilter` / `.WithCelProblemDetails()`) in `Celly.Json.AspNetCore`.
+- OpenAPI 3.0 `"nullable": true`, non-backtracking regex `"patternProperties"`, and `"dependentRequired"` support in `JsonSchemaTypeProvider` (`Celly.Json`).
+
+### Fixed
+- Reconciled positive entry-count drift in `ConcurrentLruCache` when a concurrent `Clear()` races with an in-flight `Store()`.
+
 ## [1.4.0] - 2026-11-30
 
 ### Added

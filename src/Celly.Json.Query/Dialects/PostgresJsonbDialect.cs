@@ -7,8 +7,25 @@ namespace Celly.Json.Query;
 /// </summary>
 public sealed class PostgresJsonbDialect : ICelQueryDialect
 {
+    /// <summary>
+    /// Creates a new <see cref="PostgresJsonbDialect"/>.
+    /// </summary>
+    /// <param name="useGinContainment">
+    /// When <see langword="true"/>, emits GIN-indexable <c>@&gt; CAST(@pN AS jsonb)</c> containment predicates
+    /// for constant field equality and constant-in-array checks (ideal for <c>jsonb_path_ops</c> GIN indexes).
+    /// </param>
+    public PostgresJsonbDialect(bool useGinContainment = false)
+    {
+        UseGinContainment = useGinContainment;
+    }
+
+    /// <summary>
+    /// Gets whether GIN-indexable <c>@&gt;</c> containment predicates are emitted for constant equality and array membership.
+    /// </summary>
+    public bool UseGinContainment { get; }
+
     /// <inheritdoc />
-    public string Name => "PostgresJsonb";
+    public string Name => UseGinContainment ? "PostgresJsonbGin" : "PostgresJsonb";
 
     /// <inheritdoc />
     public string FormatParameterName(int index) => $"@p{index}";
@@ -58,6 +75,14 @@ public sealed class PostgresJsonbDialect : ICelQueryDialect
     /// <inheritdoc />
     public string? FormatInArrayParameter(string leftSql, string arrayParamSql, CelQueryValueKind elementKind)
         => $"({leftSql} = ANY({arrayParamSql}))";
+
+    /// <inheritdoc />
+    public string? FormatFieldEqualityContainment(string sourceExpression, IReadOnlyList<string> pathSegments, string jsonParamSql)
+        => UseGinContainment ? $"({sourceExpression} @> CAST({jsonParamSql} AS jsonb))" : null;
+
+    /// <inheritdoc />
+    public string? FormatArrayContainsContainment(string sourceExpression, IReadOnlyList<string> arrayPath, string jsonParamSql)
+        => UseGinContainment ? $"({sourceExpression} @> CAST({jsonParamSql} AS jsonb))" : null;
 
     /// <inheritdoc />
     public string FormatStringStartsWith(string targetSql, string prefixParamSql)

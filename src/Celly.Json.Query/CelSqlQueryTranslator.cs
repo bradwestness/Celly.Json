@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Celly.Ast;
 using Celly.Parsing;
 using Celly.Types;
@@ -402,6 +404,34 @@ public static class CelSqlQueryTranslator
                 return isEqual ? $"({rhs} IS NULL)" : $"({rhs} IS NOT NULL)";
             }
 
+            if (isEqual)
+            {
+                if (rightExpr is ConstExpr rc &&
+                    TryExtractPath(leftExpr, out string leftSrc, out List<string> leftPath) &&
+                    leftPath.Count > 0)
+                {
+                    string paramName = _dialect.FormatParameterName(Parameters.Count);
+                    string? ginSql = _dialect.FormatFieldEqualityContainment(leftSrc, leftPath, paramName);
+                    if (ginSql is not null)
+                    {
+                        Parameters.Add(new CelQueryParameter(paramName, BuildContainmentJson(leftPath, rc.Value, wrapInArray: false)));
+                        return ginSql;
+                    }
+                }
+                else if (leftExpr is ConstExpr lc &&
+                    TryExtractPath(rightExpr, out string rightSrc, out List<string> rightPath) &&
+                    rightPath.Count > 0)
+                {
+                    string paramName = _dialect.FormatParameterName(Parameters.Count);
+                    string? ginSql = _dialect.FormatFieldEqualityContainment(rightSrc, rightPath, paramName);
+                    if (ginSql is not null)
+                    {
+                        Parameters.Add(new CelQueryParameter(paramName, BuildContainmentJson(rightPath, lc.Value, wrapInArray: false)));
+                        return ginSql;
+                    }
+                }
+            }
+
             CelQueryValueKind inferred = InferComparisonKind(leftExpr, rightExpr);
             string left = TranslateExpr(leftExpr, inferred);
             string right = TranslateExpr(rightExpr, inferred);
@@ -467,6 +497,17 @@ public static class CelSqlQueryTranslator
             // Case 3: value in arrayField
             if (TryExtractPath(haystack, out string arrSource, out List<string> arrPath) && arrPath.Count > 0)
             {
+                if (needle is ConstExpr { Value.Kind: not ConstantKind.Null } needleConst)
+                {
+                    string paramName = _dialect.FormatParameterName(Parameters.Count);
+                    string? ginSql = _dialect.FormatArrayContainsContainment(arrSource, arrPath, paramName);
+                    if (ginSql is not null)
+                    {
+                        Parameters.Add(new CelQueryParameter(paramName, BuildContainmentJson(arrPath, needleConst.Value, wrapInArray: true)));
+                        return ginSql;
+                    }
+                }
+
                 CelQueryValueKind needleKind = InferFromExpr(needle);
                 string valueSql = TranslateExpr(needle, needleKind);
                 return _dialect.FormatArrayContains(arrSource, arrPath, valueSql, needleKind);
@@ -588,6 +629,58 @@ public static class CelSqlQueryTranslator
                     source = string.Empty;
                     return false;
             }
+        }
+
+        private static string BuildContainmentJson(List<string> path, CelConstant value, bool wrapInArray)
+        {
+            var buffer = new ArrayBufferWriter<byte>(64);
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                for (int i = 0; i < path.Count; i++)
+                {
+                    writer.WriteStartObject();
+                    writer.WritePropertyName(path[i]);
+                }
+
+                if (wrapInArray)
+                {
+                    writer.WriteStartArray();
+                }
+
+                switch (value.Kind)
+                {
+                    case ConstantKind.Bool:
+                        writer.WriteBooleanValue(value.BoolValue);
+                        break;
+                    case ConstantKind.Int:
+                        writer.WriteNumberValue(value.IntValue);
+                        break;
+                    case ConstantKind.Uint:
+                        writer.WriteNumberValue(value.UintValue);
+                        break;
+                    case ConstantKind.Double:
+                        writer.WriteNumberValue(value.DoubleValue);
+                        break;
+                    case ConstantKind.String:
+                        writer.WriteStringValue(value.StringValue);
+                        break;
+                    default:
+                        writer.WriteNullValue();
+                        break;
+                }
+
+                if (wrapInArray)
+                {
+                    writer.WriteEndArray();
+                }
+
+                for (int i = 0; i < path.Count; i++)
+                {
+                    writer.WriteEndObject();
+                }
+            }
+
+            return Encoding.UTF8.GetString(buffer.WrittenSpan);
         }
 
         private static bool TryBuildTypedArray(

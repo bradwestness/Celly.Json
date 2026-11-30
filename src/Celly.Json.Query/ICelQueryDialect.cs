@@ -54,6 +54,20 @@ public interface ICelQueryDialect
     string? FormatInArrayParameter(string leftSql, string arrayParamSql, CelQueryValueKind elementKind) => null;
 
     /// <summary>
+    /// Optionally formats a field-to-constant equality predicate using a JSON containment operator
+    /// (e.g., PostgreSQL <c>doc @&gt; CAST(@p0 AS jsonb)</c> for GIN <c>jsonb_path_ops</c> index usage).
+    /// Returns <see langword="null"/> to fall back to standard <c>(field = @p0)</c>.
+    /// </summary>
+    string? FormatFieldEqualityContainment(string sourceExpression, IReadOnlyList<string> pathSegments, string jsonParamSql) => null;
+
+    /// <summary>
+    /// Optionally formats a constant-in-array membership predicate using a JSON containment operator
+    /// (e.g., PostgreSQL <c>doc @&gt; CAST(@p0 AS jsonb)</c> where <c>@p0</c> is <c>{"roles":["admin"]}</c>).
+    /// Returns <see langword="null"/> to fall back to <see cref="FormatArrayContains"/>.
+    /// </summary>
+    string? FormatArrayContainsContainment(string sourceExpression, IReadOnlyList<string> arrayPath, string jsonParamSql) => null;
+
+    /// <summary>
     /// Formats a string <c>startsWith</c> check.
     /// </summary>
     string FormatStringStartsWith(string targetSql, string prefixParamSql);

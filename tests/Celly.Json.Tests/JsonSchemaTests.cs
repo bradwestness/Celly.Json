@@ -374,4 +374,62 @@ public sealed class JsonSchemaTests
         Assert.NotNull(provider.CostEstimator);
         Assert.NotNull(provider.CreateJsonOptions());
     }
+
+    [Fact]
+    public void OpenApi30NullablePatternPropertiesAndDependentRequired_AreSupported()
+    {
+        const string openApiSchema = """
+            {
+              "components": {
+                "schemas": {
+                  "TagInfo": {
+                    "type": "object",
+                    "properties": {
+                      "label": { "type": "string", "nullable": true }
+                    }
+                  }
+                }
+              },
+              "type": "object",
+              "dependentRequired": {
+                "creditCard": ["billingZip"]
+              },
+              "properties": {
+                "nickname": { "type": "string", "nullable": true },
+                "creditCard": { "type": "string", "nullable": true },
+                "billingZip": { "type": "string" },
+                "tag": {
+                  "allOf": [{ "$ref": "#/components/schemas/TagInfo" }],
+                  "nullable": true
+                },
+                "headers": {
+                  "patternProperties": {
+                    "^x_": { "type": "string" }
+                  }
+                },
+                "ext": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "integer" }
+                  },
+                  "patternProperties": {
+                    "^meta_": { "type": "string" }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+            """;
+
+        CelEnv env = JsonSchemaEnv.Create(openApiSchema);
+
+        Assert.False(env.Check(env.Parse(
+            "nickname == 'ada' && tag.label == 'vip' && headers['x_tenant'] == 'acme' && ext.id == 1 && ext.meta_env == 'prod'").Ast!).HasErrors);
+
+        // Pattern property type is enforced (meta_env is string, not int)
+        Assert.True(env.Check(env.Parse("ext.meta_env == 123").Ast!).HasErrors);
+
+        // Non-matching field on ext with additionalProperties: false is rejected
+        Assert.True(env.Check(env.Parse("ext.otherField == 'nope'").Ast!).HasErrors);
+    }
 }

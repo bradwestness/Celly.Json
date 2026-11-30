@@ -13,6 +13,12 @@ public static class CelQueryDialects
     /// <summary>PostgreSQL <c>jsonb</c> dialect.</summary>
     public static ICelQueryDialect PostgresJsonb { get; } = new PostgresJsonbDialect();
 
+    /// <summary>
+    /// PostgreSQL <c>jsonb</c> dialect with GIN <c>@&gt;</c> containment optimization enabled
+    /// (ideal for <c>USING GIN (doc jsonb_path_ops)</c> indexes).
+    /// </summary>
+    public static ICelQueryDialect PostgresJsonbGin { get; } = new PostgresJsonbDialect(useGinContainment: true);
+
     /// <summary>SQL Server 2022+ JSON column (<c>JSON</c> / <c>NVARCHAR(MAX)</c>) dialect.</summary>
     public static ICelQueryDialect SqlServer { get; } = new SqlServerJsonDialect();
 

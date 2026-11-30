@@ -76,6 +76,22 @@ app.MapPost("/eval", (CelProgram program, JsonDocument payload) =>
 
 ---
 
+## Minimal API Query Binders (`CelFilter`, `CelOrderBy`) & `ProblemDetails`
+
+Bind `?filter=...` and `?orderBy=...` (or `?order_by=...`) directly in Minimal API handler signatures via `BindAsync`, with automatic `400 Bad Request` validation against your DI-registered `CelEnv` (and attach `.WithCelProblemDetails()` to turn binding, evaluation, or `Celly.Json.Query` translation errors into RFC 9457 `ProblemDetails`):
+
+```csharp
+app.MapGet("/orders", (CelFilter filter, CelOrderBy orderBy, AppDbContext db) =>
+{
+    IQueryable<Order> q = db.Orders;
+    if (filter.HasValue) q = q.WhereCel(filter.Ast!);
+    if (orderBy.HasValue) q = q.OrderByCel(orderBy.RawExpression!);
+    return q.ToListAsync();
+}).WithCelProblemDetails();
+```
+
+---
+
 ## Built-in Observability (Metrics & Tracing)
 
 `Celly.Json.AspNetCore` emits zero-dependency `System.Diagnostics.Metrics.Meter` metrics and `ActivitySource` spans that work natively with OpenTelemetry:

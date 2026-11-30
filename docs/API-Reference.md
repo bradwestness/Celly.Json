@@ -67,3 +67,30 @@ All public types live in the `Celly.Json` namespace.
 | `value.ToJsonString(JsonWriterOptions)` | Serializes a `CelValue` to a JSON string. |
 | `value.ToUtf8JsonBytes(JsonWriterOptions)` | Serializes a `CelValue` to UTF-8 JSON bytes. |
 | `value.ToJsonNode()` | Converts a `CelValue` into a `JsonNode?` DOM tree. |
+
+---
+
+## `Celly.Json.AspNetCore`
+
+| Type / Method | Description |
+| :--- | :--- |
+| `HttpContextActivation` | `IActivation` exposing `request`, `user`, `claims`, `route`, `query`, `headers`, and optional JSON body to CEL expressions. |
+| `CelFilter` | Minimal API parameter binder for `?filter=` query strings with optional schema-backed `CelEnv` type-checking (`BindAsync`, `TryParse`, `Empty`). |
+| `CelOrderBy` / `CelOrderByClauseInfo` | Minimal API parameter binder for AIP-160 `?orderBy=` / `?order_by=` query strings (`BindAsync`, `TryParse`, `Empty`). |
+| `CelProblemDetailsFilter` / `.WithCelProblemDetails()` | Endpoint filter converting CEL binding, evaluation, and query translation errors into RFC 9457 `400 Bad Request` `ProblemDetails` responses. |
+| `CelProgramCache` | Thread-safe LRU cache for compiled `CelProgram` instances with lock-free reads and non-blocking background eviction. |
+| `CellyAspNetCoreTelemetry` | OpenTelemetry-compatible `Meter` and `ActivitySource` for compilation, evaluation, and authorization metrics/traces. |
+
+---
+
+## `Celly.Json.Query`
+
+| Type / Method | Description |
+| :--- | :--- |
+| `CelSqlQueryTranslator` | Translates CEL filter ASTs and AIP-160 `orderBy` strings into parameterized SQL (`Translate`, `TranslateOrderBy`). |
+| `CelQueryDialects` | Built-in dialects: `PostgresJsonb`, `PostgresJsonbGin` (`@>` GIN containment), `SqlServerJson`, `SqliteJson`, `CosmosSql`. |
+| `MongoFilterTranslator` | Translates CEL expressions into parameterized MongoDB filter JSON documents. |
+| `CelLinqExpressionTranslator` / `WhereCel` / `OrderByCel` / `ThenByCel` | Compiles CEL filters and AIP-160 ordering into `Expression<Func<T, bool>>` / `IQueryable<T>` pushdown expressions. |
+| `CelLinqMapping<T>` / `CelFieldMapping` | Immutable, copy-on-write field name mapping (plus `[CelPropertyName]` and `[CelIgnore]` attributes). |
+| `CelQueryPolicy` | Security guardrails restricting allowed/denied fields, max AST depth/nodes, and permitted operators. |
+| `CelQueryCache` | Lock-free-read LRU cache for translated queries and compiled LINQ expressions (`CelQueryCache.Default`, `CelQueryCache.Disabled`). |

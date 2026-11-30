@@ -94,6 +94,9 @@ CelEnv aotEnv = JsonSchemaEnv.Create(MyJsonContext.Default.InvoiceDto);
 | `"type": "array"` + `"items"` | `list(T)` (or `list(dyn)` when `items` is omitted) |
 | `"type": "object"` + `"properties"` | Named `struct` with statically checked fields |
 | `"type": "object"` + `"additionalProperties": { ... }` | `map(string, T)` |
+| `"patternProperties": { "^x_": { ... } }` | Non-backtracking regex-matched struct fields or `map(string, T)` |
+| `"nullable": true` *(OpenAPI 3.0)* | Unwraps to the underlying CEL type (including `allOf` + `$ref`) |
+| `"dependentRequired"` | Recognized as an object schema keyword |
 | `"$ref": "#/$defs/..."` & `"#/definitions/..."` | Resolved locally with cycle detection for recursive schemas |
 | `"allOf"` | Merges properties from all subschemas into a single struct |
 | `"anyOf"` / `"oneOf"` | Unwraps nullable single-type unions; otherwise `dyn` |
