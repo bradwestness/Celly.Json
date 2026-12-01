@@ -8,27 +8,7 @@ Items are sequenced by dependency order and practical value. All work follows th
 
 ## Now
 
-High-leverage production patterns built on top of the `v1.6.0` primitives.
-
-### Policy Pushdown & Security
-- **Partial evaluation / residual AST folding (`Celly.Json` + `Celly.Json.Query`)**
-  - Fold known runtime context (e.g., `user.tenantId`, `user.roles`) into a simplified residual CEL AST so authorization policies and user `?filter=` expressions compose into a single parameterized SQL `WHERE` clause (row-level security / ABAC-to-SQL pushdown).
-
-### Pagination & Response Shaping
-- **Keyset / cursor pagination from `CelOrderBy` (`Celly.Json.Query`)**
-  - Generate deterministic keyset `WHERE` predicates (e.g., `(created_at, id) < (@c0, @c1)`) from AIP-160 ordering clauses to replace slow `OFFSET` scans on large tables.
-- **Declarative response shaping with `CelFields` (`Celly.Json.AspNetCore`)**
-  - Bind `?fields=...` (AIP-157 field masks) and pair with `CelJsonProjector` to trim or redact JSON responses per request or user role.
-
-### Dialect Expansion
-- **MySQL / MariaDB JSON dialect (`Celly.Json.Query`)**
-  - Add `MySqlJsonDialect` (`->>`, `JSON_CONTAINS`, `JSON_LENGTH`) to complete the major relational database matrix alongside PostgreSQL, SQL Server, SQLite, Cosmos DB, and MongoDB.
-
----
-
-## Next
-
-Streaming pipelines and query diagnostics.
+Streaming pipelines and query diagnostics built on top of `v1.7.0`.
 
 ### Streaming & Diagnostics
 - **Async streaming filter & projection (`Celly.Json`)**

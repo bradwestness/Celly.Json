@@ -52,6 +52,38 @@ public sealed class CelSqlQuery
         string sql = ToSelectSql(fromClause, selectList);
         return string.IsNullOrWhiteSpace(orderByClause) ? sql : $"{sql} ORDER BY {orderByClause}";
     }
+
+    /// <summary>
+    /// Combines this predicate with <paramref name="other"/> using logical <c>AND</c>, merging both parameter lists.
+    /// Parameter names must be distinct (pass <c>parameterStartIndex: filter.Parameters.Count</c> to
+    /// <see cref="CelSqlQueryTranslator.TranslateKeyset"/> to avoid collisions).
+    /// </summary>
+    public CelSqlQuery CombineAnd(CelSqlQuery other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        var merged = new List<CelQueryParameter>(Parameters.Count + other.Parameters.Count);
+        var seenNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (CelQueryParameter p in Parameters)
+        {
+            seenNames.Add(p.Name);
+            merged.Add(p);
+        }
+
+        foreach (CelQueryParameter p in other.Parameters)
+        {
+            if (!seenNames.Add(p.Name))
+            {
+                throw new ArgumentException(
+                    $"Duplicate SQL parameter name '{p.Name}' when combining queries. Pass parameterStartIndex to avoid collisions.",
+                    nameof(other));
+            }
+
+            merged.Add(p);
+        }
+
+        return new CelSqlQuery($"({WhereClause}) AND ({other.WhereClause})", merged);
+    }
 }
 
 /// <summary>

@@ -25,6 +25,9 @@ public static class CelQueryDialects
     /// <summary>SQLite JSON1 (<c>json_extract</c> / <c>json_each</c>) dialect.</summary>
     public static ICelQueryDialect Sqlite { get; } = new SqliteJsonDialect();
 
+    /// <summary>MySQL 8+ / MariaDB JSON (<c>-&gt;&gt;</c> / <c>JSON_CONTAINS</c> / <c>JSON_LENGTH</c>) dialect.</summary>
+    public static ICelQueryDialect MySql { get; } = new MySqlJsonDialect();
+
     internal static string BuildJsonPath(IReadOnlyList<string> segments)
     {
         var sb = new StringBuilder("$");

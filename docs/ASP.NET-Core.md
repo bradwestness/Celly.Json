@@ -128,6 +128,27 @@ app.MapGet("/orders", (CelFilter filter, CelOrderBy orderBy) => Results.Ok())
 
 Over-budget or unbounded expressions are rejected with an RFC 9457 `422 Unprocessable Entity` `ProblemDetails` response containing `maxAllowedCost`, `estimatedMaxCost`, and `isUnbounded` extensions, and increment the `celly.aspnetcore.limit_rejections` metric with `celly.limit_type = "cost_budget"`.
 
+## Declarative Response Shaping with `CelFields`
+
+Bind AIP-157 `?fields=id,user.name,items.price` directly in Minimal API handlers and stream projected or role-redacted JSON straight to `HttpResponse.BodyWriter` via `CelJsonProjectedHttpResult` (zero intermediate DOM allocation):
+
+```csharp
+var piiFields = new HashSet<string> { "user.ssn", "payment.cardNumber" };
+
+app.MapGet("/orders/{id}", (string id, CelFields fields, ClaimsPrincipal user) =>
+{
+    using JsonDocument orderDoc = LoadOrderJson(id);
+    CelJsonProjectionOptions projection = fields.ToProjectionOptionsForUser(
+        user,
+        redactPaths: piiFields,
+        unredactedRoles: ["admin", "compliance"]);
+
+    return Results.Extensions.CelProjectedJson(orderDoc.RootElement, projection);
+}).WithCelProblemDetails();
+```
+
+Use `fields.Intersect(allowedPaths)` or `fields.Except(deniedPaths)` to enforce per-role field allowlists/denylists before projection. `CelJsonProjectedHttpResult` clones the source `JsonElement` defensively so callers can safely dispose `JsonDocument` immediately.
+
 ## Built-in OpenAPI Parameter Metadata
 
-Both `CelFilter` and `CelOrderBy` implement `IEndpointParameterMetadataProvider`, automatically attaching `CelQueryParameterMetadata` (`ParameterName`, `Kind`, `SchemaType`, `Description`, `Example`) to Minimal API endpoint metadata for .NET 10 OpenAPI document transformers.
+`CelFilter`, `CelOrderBy`, and `CelFields` all implement `IEndpointParameterMetadataProvider`, automatically attaching `CelQueryParameterMetadata` (`ParameterName`, `Kind`, `SchemaType`, `Description`, `Example`) to Minimal API endpoint metadata for .NET 10 OpenAPI document transformers.

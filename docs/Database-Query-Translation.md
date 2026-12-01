@@ -16,6 +16,7 @@ dotnet add package Celly.Json.Query
 | **PostgreSQL (`jsonb`)** | `CelQueryDialects.PostgresJsonb` | Parameterized PostgreSQL `jsonb` SQL |
 | **SQL Server 2022+ (`JSON` / `NVARCHAR`)** | `CelQueryDialects.SqlServer` | Parameterized `JSON_VALUE` / `OPENJSON` SQL |
 | **SQLite (`json1`)** | `CelQueryDialects.Sqlite` | Parameterized `json_extract` / `json_each` SQL |
+| **MySQL 8+ / MariaDB (`JSON`)** | `CelQueryDialects.MySql` | Parameterized `->>` / `JSON_CONTAINS` / `JSON_LENGTH` / `JSON_TABLE` SQL |
 | **MongoDB** | `MongoFilterTranslator` | MongoDB Extended JSON filter document |
 | **EF Core / `IQueryable<T>` (LINQ)** | `CelLinqExpressionTranslator` / `.WhereCel(...)` | Strongly-typed `Expression<Func<T, bool>>` (EF Core, `ToJson()`, Cosmos/Mongo LINQ, LINQ-to-Objects) |
 | **Custom SQL Dialect** | Implement `ICelQueryDialect` | Any JSON-capable SQL database |
@@ -233,3 +234,53 @@ string sql = where.ToSelectSql("orders", selectList, orderBy);
 | `s.endsWithIgnoreCase('x')` | `ILIKE ('%' \|\| escaped) ESCAPE '\'` | `ENDSWITH(s, @p0, true)` | `LOWER(...)` + suffix check | `{"$regex":"...$","$options":"i"}` | `s.ToLower().EndsWith(x.ToLower())` |
 | `s.lowerAscii()` / `s.toLower()` | `LOWER(s)` | `LOWER(s)` | `LOWER(s)` | — | `s.ToLower()` |
 | `s.matches('^Ali.*')` | `(s ~ @p0)` | `RegexMatch(s, @p0)` | Throws `CelQueryTranslationException` | `{"$regex":"^Ali.*"}` | `Regex.IsMatch(s, pattern)` |
+
+*(On MySQL 8+ / MariaDB, `s.matches('^Ali.*')` translates to `REGEXP_LIKE(s, @p0)`.)*
+
+---
+
+## Partial Evaluation & ABAC-to-SQL Pushdown
+
+Use `CelPartialEvaluator` (`Celly.Json`) with `CelSqlQueryTranslator.TranslatePartial` (`Celly.Json.Query`) to fold known runtime context (such as `user.tenantId` and `user.roles`) into a simplified residual CEL AST and compose authorization policies with user `?filter=` expressions into a single parameterized SQL `WHERE` clause:
+
+```csharp
+using JsonDocument userCtx = JsonDocument.Parse("""{"user":{"tenantId":"acme","roles":["member"]}}""");
+
+CelAbstractSyntax policyAst = CelEnv.Default.Parse("'admin' in user.roles || doc.tenantId == user.tenantId").Ast!;
+CelAbstractSyntax filterAst = CelEnv.Default.Parse("doc.status == 'open' && doc.total >= 50").Ast!;
+CelAbstractSyntax combined = CelPartialEvaluator.CombineAnd(policyAst, filterAst);
+
+// Fold user context and push the residual predicate straight into PostgreSQL / MySQL / SQL Server / SQLite / Cosmos:
+CelSqlQuery query = CelSqlQueryTranslator.TranslatePartial(
+    combined,
+    new JsonElementActivation(userCtx.RootElement),
+    CelQueryDialects.PostgresJsonb,
+    rootSource: "doc",
+    stripRootVariable: "doc");
+// Admin users short-circuit the tenant check away completely; non-admins get parameterized tenant + filter SQL!
+```
+
+---
+
+## Keyset / Cursor Pagination from `ORDER BY`
+
+Replace slow `OFFSET` scans on large tables with deterministic keyset `WHERE` predicates generated directly from AIP-160 ordering clauses:
+
+```csharp
+CelSqlQuery filter = CelSqlQueryTranslator.Translate("status == 'active'", CelQueryDialects.PostgresJsonb, rootSource: "doc");
+
+// Uniform direction on PostgreSQL / MySQL / SQLite emits index-friendly row-value tuples:
+// (((doc #>> '{"createdAt"}'), ((doc #>> '{"id"}')::bigint)) < (@p1, @p2))
+// Mixed directions (e.g. "priority desc, id asc") or SQL Server / Cosmos emit the equivalent lexicographic disjunction.
+CelSqlQuery keyset = CelSqlQueryTranslator.TranslateKeyset(
+    "createdAt desc, id desc",
+    cursorValues: [lastCreatedAt, lastId],
+    CelQueryDialects.PostgresJsonb,
+    direction: CelKeysetDirection.After,
+    rootSource: "doc",
+    parameterStartIndex: filter.Parameters.Count);
+
+CelSqlQuery combined = filter.CombineAnd(keyset);
+string orderBy = CelSqlQueryTranslator.TranslateOrderBy("createdAt desc, id desc", CelQueryDialects.PostgresJsonb, rootSource: "doc");
+string sql = combined.ToSelectSql("orders", "*", orderBy);
+```

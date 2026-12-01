@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-01
+
+### Added
+- **Partial evaluation & residual AST folding (`Celly.Json` + `Celly.Json.Query`):** Added `CelPartialEvaluator` (`Fold`, `CombineAnd`, `CombineOr`) in `Celly.Json` and `CelSqlQueryTranslator.TranslatePartial(...)` in `Celly.Json.Query` to fold known runtime context (e.g., `user.tenantId`, `user.roles`) into simplified residual CEL ASTs with boolean short-circuiting, comprehension folding, and checked `TypeMap` preservation for ABAC-to-SQL pushdown.
+- **Keyset / cursor pagination from `ORDER BY` (`Celly.Json.Query`):** Added `CelSqlQueryTranslator.TranslateKeyset(...)`, `CelKeysetDirection` (`After`, `Before`), `CelSqlQuery.CombineAnd(...)`, and `ICelQueryDialect.SupportsRowValueComparison` to emit deterministic row-value tuple predicates (`(a, b) < (@p0, @p1)` on PostgreSQL, MySQL, and SQLite) or lexicographic disjunctions (for mixed directions, SQL Server, and Cosmos DB) with parameter-offset composition.
+- **Declarative response shaping with `CelFields` (`Celly.Json.AspNetCore` + `Celly.Json`):** Added `CelFields` Minimal API query-string binder (`?fields=...` with OpenAPI metadata, `Intersect`, `Except`, `ToProjectionOptions`, `ToProjectionOptionsForUser`), `CelJsonProjectedHttpResult`, `Results.Extensions.CelProjectedJson(...)`, and `CelJsonProjector.WriteArrayProjection(...)` for zero-DOM streaming projection and role-based PII redaction.
+- **MySQL / MariaDB JSON dialect (`Celly.Json.Query`):** Added `MySqlJsonDialect` and `CelQueryDialects.MySql` supporting `->>`, `JSON_EXTRACT`, `JSON_CONTAINS`, `JSON_CONTAINS_PATH`, `JSON_LENGTH`, `JSON_TABLE` comprehensions, `REGEXP_LIKE`, backtick-quoted `SELECT` aliases, and row-value keyset pagination.
+
 ## [1.6.0] - 2026-11-30
 
 ### Added

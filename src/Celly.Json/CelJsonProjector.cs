@@ -85,6 +85,43 @@ public static class CelJsonProjector
     }
 
     /// <summary>
+    /// Projects, redacts, and augments each JSON object element of <paramref name="sourceArray"/> according to
+    /// <paramref name="options"/>, writing the resulting JSON array directly to <paramref name="writer"/>.
+    /// Non-object array elements are written unchanged.
+    /// </summary>
+    public static void WriteArrayProjection(Utf8JsonWriter writer, JsonElement sourceArray, CelJsonProjectionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (sourceArray.ValueKind != JsonValueKind.Array)
+        {
+            throw new ArgumentException("JSON array projection requires a JSON array root.", nameof(sourceArray));
+        }
+
+        PathNode? includeTree = BuildPathTree(options.IncludePaths);
+        PathNode? redactTree = BuildPathTree(options.RedactPaths);
+
+        writer.WriteStartArray();
+        foreach (JsonElement item in sourceArray.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object)
+            {
+                writer.WriteStartObject();
+                WriteProjectedObjectProperties(writer, item, includeTree, redactTree, options);
+                WriteComputedFields(writer, item, options);
+                writer.WriteEndObject();
+            }
+            else
+            {
+                item.WriteTo(writer);
+            }
+        }
+
+        writer.WriteEndArray();
+    }
+
+    /// <summary>
     /// Projects, redacts, and augments <paramref name="source"/> according to <paramref name="options"/>
     /// and returns the resulting JSON string.
     /// </summary>

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Celly.Ast;
+using Celly.Interpreter;
 using Celly.Parsing;
 using Celly.Types;
 
@@ -116,6 +117,86 @@ public static class CelSqlQueryTranslator
         CelQueryCache? cache = null)
         => (cache ?? CelQueryCache.Default).GetOrTranslateSelect(
             fieldMask, dialect, env, rootSource, stripRootVariable, policy, mapping);
+
+    /// <summary>
+    /// Partially evaluates <paramref name="expression"/> against <paramref name="knownContext"/> (folding known
+    /// runtime variables such as <c>user.tenantId</c> or <c>user.roles</c> into a simplified residual AST)
+    /// and translates the residual predicate into a parameterized <see cref="CelSqlQuery"/>.
+    /// </summary>
+    public static CelSqlQuery TranslatePartial(
+        string expression,
+        IActivation knownContext,
+        ICelQueryDialect dialect,
+        CelEnv? env = null,
+        string rootSource = "c",
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelFieldMapping? mapping = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expression);
+        ArgumentNullException.ThrowIfNull(knownContext);
+        ArgumentNullException.ThrowIfNull(dialect);
+
+        CelEnv effectiveEnv = env ?? CelEnv.Default;
+        ParseResult parsed = effectiveEnv.Parse(expression);
+        if (parsed.HasErrors || parsed.Ast is null)
+        {
+            throw new CelQueryTranslationException($"CEL parse error: {string.Join("; ", parsed.Issues)}");
+        }
+
+        if (env is not null && env.Settings.Declarations.Count > 0)
+        {
+            var check = env.Check(parsed.Ast);
+            if (check.HasErrors)
+            {
+                throw new CelQueryTranslationException($"CEL type check error: {string.Join("; ", check.Issues)}");
+            }
+        }
+
+        return TranslatePartial(parsed.Ast, knownContext, dialect, env, rootSource, stripRootVariable, policy, mapping);
+    }
+
+    /// <summary>
+    /// Partially evaluates <paramref name="ast"/> against <paramref name="knownContext"/> and translates
+    /// the simplified residual predicate into a parameterized <see cref="CelSqlQuery"/>.
+    /// </summary>
+    public static CelSqlQuery TranslatePartial(
+        CelAbstractSyntax ast,
+        IActivation knownContext,
+        ICelQueryDialect dialect,
+        CelEnv? env = null,
+        string rootSource = "c",
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelFieldMapping? mapping = null)
+    {
+        ArgumentNullException.ThrowIfNull(ast);
+        ArgumentNullException.ThrowIfNull(knownContext);
+        ArgumentNullException.ThrowIfNull(dialect);
+
+        CelAbstractSyntax residual = CelPartialEvaluator.Fold(ast, knownContext, env);
+        return Translate(residual, dialect, rootSource, stripRootVariable, policy, mapping);
+    }
+
+    /// <summary>
+    /// Translates a Google AIP-160 style CEL <c>order_by</c> expression and cursor values into a deterministic
+    /// keyset / cursor pagination SQL <c>WHERE</c> predicate (using SQL row-value tuple comparisons such as
+    /// <c>(a, b) &lt; (@p0, @p1)</c> when supported by <paramref name="dialect"/> and all directions match, or
+    /// the equivalent lexicographic disjunction otherwise).
+    /// </summary>
+    public static CelSqlQuery TranslateKeyset(
+        string orderBy,
+        IReadOnlyList<object?> cursorValues,
+        ICelQueryDialect dialect,
+        CelKeysetDirection direction = CelKeysetDirection.After,
+        CelEnv? env = null,
+        string rootSource = "c",
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelFieldMapping? mapping = null,
+        int parameterStartIndex = 0)
+        => CelKeysetPaginator.TranslateCore(
+            orderBy, cursorValues, dialect, direction, env, rootSource, stripRootVariable, policy, mapping, parameterStartIndex);
 
     internal static string TranslateOrderByCore(
         string orderBy,

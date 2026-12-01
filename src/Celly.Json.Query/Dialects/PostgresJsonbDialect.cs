@@ -28,6 +28,9 @@ public sealed class PostgresJsonbDialect : ICelQueryDialect
     public string Name => UseGinContainment ? "PostgresJsonbGin" : "PostgresJsonb";
 
     /// <inheritdoc />
+    public bool SupportsRowValueComparison => true;
+
+    /// <inheritdoc />
     public string FormatParameterName(int index) => $"@p{index}";
 
     /// <inheritdoc />

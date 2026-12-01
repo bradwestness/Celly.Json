@@ -162,4 +162,29 @@ public sealed class CelJsonProjectorTests
             doc.RootElement,
             new Dictionary<string, CelProgram> { ["bad"] = CelEnv.Default.Compile("a / 0") }));
     }
+
+    [Fact]
+    public void WriteArrayProjection_ProjectsObjectsAndPreservesNonObjects()
+    {
+        using var doc = JsonDocument.Parse("""[{"id": 1, "secret": "a"}, 42, {"id": 2, "secret": "b"}]""");
+        var options = new CelJsonProjectionOptions { IncludePaths = ["id"] };
+
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            CelJsonProjector.WriteArrayProjection(writer, doc.RootElement, options);
+        }
+
+        using var outDoc = JsonDocument.Parse(stream.ToArray());
+        Assert.Equal(3, outDoc.RootElement.GetArrayLength());
+        Assert.Equal(1, outDoc.RootElement[0].GetProperty("id").GetInt32());
+        Assert.False(outDoc.RootElement[0].TryGetProperty("secret", out _));
+        Assert.Equal(42, outDoc.RootElement[1].GetInt32());
+        Assert.Equal(2, outDoc.RootElement[2].GetProperty("id").GetInt32());
+
+        using var objDoc = JsonDocument.Parse("""{"id": 1}""");
+        using var badStream = new MemoryStream();
+        using var badWriter = new Utf8JsonWriter(badStream);
+        Assert.Throws<ArgumentException>(() => CelJsonProjector.WriteArrayProjection(badWriter, objDoc.RootElement, options));
+    }
 }

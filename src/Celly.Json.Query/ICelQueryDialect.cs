@@ -117,6 +117,12 @@ public interface ICelQueryDialect
     string FormatSelectAlias(string columnAlias) => $"\"{columnAlias.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     /// <summary>
+    /// Gets whether this dialect supports SQL row-value tuple comparisons such as <c>(a, b) &lt; (@p0, @p1)</c>
+    /// for multi-column keyset pagination when all ordering clauses share the same direction.
+    /// </summary>
+    bool SupportsRowValueComparison => false;
+
+    /// <summary>
     /// Formats <c>size(x)</c> for strings or arrays.
     /// </summary>
     string FormatSize(string sourceExpression, IReadOnlyList<string> pathSegments, CelQueryValueKind targetKind);

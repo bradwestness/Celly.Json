@@ -9,6 +9,9 @@ public sealed class SqliteJsonDialect : ICelQueryDialect
     public string Name => "Sqlite";
 
     /// <inheritdoc />
+    public bool SupportsRowValueComparison => true;
+
+    /// <inheritdoc />
     public string FormatParameterName(int index) => $"@p{index}";
 
     /// <inheritdoc />

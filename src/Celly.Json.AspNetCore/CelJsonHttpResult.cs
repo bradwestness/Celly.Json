@@ -69,4 +69,42 @@ public static class CelJsonResultsExtensions
         ArgumentNullException.ThrowIfNull(resultExtensions);
         return new CelJsonHttpResult(value, statusCode, writerOptions);
     }
+
+    /// <summary>
+    /// Returns a zero-DOM <see cref="CelJsonProjectedHttpResult"/> that streams <paramref name="source"/>
+    /// (object or array of objects) projected and redacted according to <paramref name="options"/>
+    /// directly to the HTTP response body.
+    /// </summary>
+    public static IResult CelProjectedJson(
+        this IResultExtensions resultExtensions,
+        JsonElement source,
+        CelJsonProjectionOptions options,
+        int statusCode = StatusCodes.Status200OK,
+        JsonWriterOptions writerOptions = default)
+    {
+        ArgumentNullException.ThrowIfNull(resultExtensions);
+        return new CelJsonProjectedHttpResult(source, options, statusCode, writerOptions);
+    }
+
+    /// <summary>
+    /// Returns a zero-DOM <see cref="CelJsonProjectedHttpResult"/> that streams <paramref name="source"/>
+    /// (object or array of objects) shaped by <paramref name="fields"/> and optional redaction rules
+    /// directly to the HTTP response body.
+    /// </summary>
+    public static IResult CelProjectedJson(
+        this IResultExtensions resultExtensions,
+        JsonElement source,
+        CelFields fields,
+        IReadOnlySet<string>? redactPaths = null,
+        bool omitRedacted = false,
+        int statusCode = StatusCodes.Status200OK,
+        JsonWriterOptions writerOptions = default)
+    {
+        ArgumentNullException.ThrowIfNull(resultExtensions);
+        ArgumentNullException.ThrowIfNull(fields);
+        CelJsonProjectionOptions options = fields.ToProjectionOptions(
+            redactPaths: redactPaths,
+            omitRedacted: omitRedacted);
+        return new CelJsonProjectedHttpResult(source, options, statusCode, writerOptions);
+    }
 }

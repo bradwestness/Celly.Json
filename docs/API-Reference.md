@@ -63,6 +63,8 @@ All public types live in the `Celly.Json` namespace.
 | Type / Method | Description |
 | :--- | :--- |
 | `JsonLibrary.Instance` / `JsonLibrary.Create(...)` | `CelLibrary` adding `json.parse(string)` and `json.stringify(dyn)` inside CEL expressions. |
+| `CelPartialEvaluator` | Partially evaluates a CEL AST against known runtime context (`Fold`, `CombineAnd`, `CombineOr`) for ABAC-to-SQL pushdown and residual simplification. |
+| `CelJsonProjector` / `CelJsonProjectionOptions` | Zero-DOM JSON projection (`WriteProjection`, `WriteArrayProjection`, `ProjectToString`, `ProjectToUtf8Bytes`), PII redaction, and RFC 7396 Merge Patch emission. |
 | `CelJsonWriter.Write(Utf8JsonWriter, CelValue)` | Direct, minimal-allocation JSON serialization of any `CelValue`. |
 | `value.ToJsonString(JsonWriterOptions)` | Serializes a `CelValue` to a JSON string. |
 | `value.ToUtf8JsonBytes(JsonWriterOptions)` | Serializes a `CelValue` to UTF-8 JSON bytes. |
@@ -75,8 +77,11 @@ All public types live in the `Celly.Json` namespace.
 | Type / Method | Description |
 | :--- | :--- |
 | `HttpContextActivation` | `IActivation` exposing `request`, `user`, `claims`, `route`, `query`, `headers`, and optional JSON body to CEL expressions. |
-| `CelFilter` | Minimal API parameter binder for `?filter=` query strings with optional schema-backed `CelEnv` type-checking (`BindAsync`, `TryParse`, `Empty`). |
-| `CelOrderBy` / `CelOrderByClauseInfo` | Minimal API parameter binder for AIP-160 `?orderBy=` / `?order_by=` query strings (`BindAsync`, `TryParse`, `Empty`). |
+| `CelFilter` | Minimal API parameter binder for `?filter=` query strings with optional schema-backed `CelEnv` type-checking (`BindAsync`, `TryParse`, `Empty`) and OpenAPI metadata. |
+| `CelOrderBy` / `CelOrderByClauseInfo` | Minimal API parameter binder for AIP-160 `?orderBy=` / `?order_by=` query strings (`BindAsync`, `TryParse`, `Empty`) and OpenAPI metadata. |
+| `CelFields` | Minimal API parameter binder for AIP-157 `?fields=` field masks (`BindAsync`, `TryParse`, `Intersect`, `Except`, `ToProjectionOptions`, `ToProjectionOptionsForUser`) and OpenAPI metadata. |
+| `CelJsonProjectedHttpResult` / `Results.Extensions.CelProjectedJson(...)` | Zero-DOM `IResult` streaming projected/redacted JSON objects or arrays directly to `HttpResponse.BodyWriter`. |
+| `CelCostLimitFilter` / `.WithCelCostLimit(...)` | Endpoint filter enforcing static CEL cost budgets (`422 Unprocessable Entity` RFC 9457 `ProblemDetails`). |
 | `CelProblemDetailsFilter` / `.WithCelProblemDetails()` | Endpoint filter converting CEL binding, evaluation, and query translation errors into RFC 9457 `400 Bad Request` `ProblemDetails` responses. |
 | `CelProgramCache` | Thread-safe LRU cache for compiled `CelProgram` instances with lock-free reads and non-blocking background eviction. |
 | `CellyAspNetCoreTelemetry` | OpenTelemetry-compatible `Meter` and `ActivitySource` for compilation, evaluation, and authorization metrics/traces. |
@@ -87,8 +92,9 @@ All public types live in the `Celly.Json` namespace.
 
 | Type / Method | Description |
 | :--- | :--- |
-| `CelSqlQueryTranslator` | Translates CEL filter ASTs and AIP-160 `orderBy` strings into parameterized SQL (`Translate`, `TranslateOrderBy`). |
-| `CelQueryDialects` | Built-in dialects: `PostgresJsonb`, `PostgresJsonbGin` (`@>` GIN containment), `SqlServerJson`, `SqliteJson`, `CosmosSql`. |
+| `CelSqlQueryTranslator` | Translates CEL filter ASTs, partial-evaluated policies (`TranslatePartial`), AIP-157 `SELECT` masks (`TranslateSelect`), AIP-160 `orderBy` strings (`TranslateOrderBy`), and keyset pagination cursors (`TranslateKeyset`) into parameterized SQL. |
+| `CelSqlQuery` / `CelKeysetDirection` | Parameterized SQL predicate (`WhereClause`, `Parameters`, `ToSelectSql`, `CombineAnd`) and keyset pagination direction (`After`, `Before`). |
+| `CelQueryDialects` | Built-in dialects: `PostgresJsonb`, `PostgresJsonbGin` (`@>` GIN containment), `SqlServer`, `Sqlite`, `MySql`, `Cosmos`. |
 | `MongoFilterTranslator` | Translates CEL expressions into parameterized MongoDB filter JSON documents. |
 | `CelLinqExpressionTranslator` / `WhereCel` / `OrderByCel` / `ThenByCel` | Compiles CEL filters and AIP-160 ordering into `Expression<Func<T, bool>>` / `IQueryable<T>` pushdown expressions. |
 | `CelLinqMapping<T>` / `CelFieldMapping` | Immutable, copy-on-write field name mapping (plus `[CelPropertyName]` and `[CelIgnore]` attributes). |
