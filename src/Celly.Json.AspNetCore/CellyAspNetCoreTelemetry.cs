@@ -124,6 +124,21 @@ public static class CellyAspNetCoreTelemetry
         }
     }
 
+    internal static void RecordCostLimitRejection(string source)
+    {
+        if (!s_limitRejections.Enabled)
+        {
+            return;
+        }
+
+        var limitTags = new TagList
+        {
+            { "celly.source", source },
+            { "celly.limit_type", "cost_budget" },
+        };
+        s_limitRejections.Add(1, limitTags);
+    }
+
     private static bool IsLimitError(string message)
         => message.Contains("limit", StringComparison.OrdinalIgnoreCase)
             || message.Contains("budget", StringComparison.OrdinalIgnoreCase)

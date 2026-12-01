@@ -2,17 +2,31 @@ using System.Reflection;
 using Celly.Ast;
 using Celly.Checking;
 using Celly.Parsing;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Celly.Json.AspNetCore;
+
+/// <summary>
+/// Endpoint metadata describing a bound <see cref="CelFilter"/> or <see cref="CelOrderBy"/> query parameter
+/// for OpenAPI document generators and API explorers.
+/// </summary>
+public sealed record CelQueryParameterMetadata(
+    string ParameterName,
+    string Kind,
+    string SchemaType,
+    string Description,
+    string Example,
+    bool Required = false);
 
 /// <summary>
 /// Minimal API query-string binder for a CEL <c>?filter=...</c> expression.
 /// Automatically parses (and statically type-checks if a schema-backed <see cref="CelEnv"/> is registered in DI)
 /// the incoming query parameter, throwing a <c>400 Bad Request</c> <see cref="BadHttpRequestException"/> on error.
 /// </summary>
-public sealed class CelFilter
+public sealed class CelFilter : IEndpointParameterMetadataProvider
 {
     /// <summary>
     /// Shared empty filter instance representing the absence of a <c>?filter=</c> query parameter.
@@ -101,5 +115,23 @@ public sealed class CelFilter
         }
 
         return ValueTask.FromResult<CelFilter?>(filter);
+    }
+
+    /// <summary>
+    /// Populates OpenAPI / endpoint metadata describing this <see cref="CelFilter"/> query parameter.
+    /// </summary>
+    public static void PopulateMetadata(ParameterInfo parameter, EndpointBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(parameter);
+        ArgumentNullException.ThrowIfNull(builder);
+
+        string name = parameter.Name ?? "filter";
+        builder.Metadata.Add(new CelQueryParameterMetadata(
+            ParameterName: name,
+            Kind: "filter",
+            SchemaType: "string",
+            Description: "Google Common Expression Language (CEL) boolean filter predicate.",
+            Example: "user.age >= 18 && status == 'active'",
+            Required: false));
     }
 }

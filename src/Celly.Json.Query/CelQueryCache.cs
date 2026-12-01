@@ -21,6 +21,7 @@ public sealed class CelQueryCache
         Mongo = 3,
         LinqPredicate = 4,
         LinqKeySelector = 5,
+        SqlSelect = 6,
     }
 
     private readonly record struct CacheKey(
@@ -152,6 +153,32 @@ public sealed class CelQueryCache
         }
 
         string translated = CelSqlQueryTranslator.TranslateOrderByCore(orderBy, dialect, env, rootSource, stripRootVariable, policy, mapping);
+        return Store(key, translated);
+    }
+
+    /// <summary>
+    /// Returns a cached SQL <c>SELECT</c> projection list for <paramref name="fieldMask"/>, translating and caching it on first use.
+    /// </summary>
+    public string GetOrTranslateSelect(
+        string fieldMask,
+        ICelQueryDialect dialect,
+        CelEnv? env = null,
+        string rootSource = "c",
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelFieldMapping? mapping = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fieldMask);
+        ArgumentNullException.ThrowIfNull(dialect);
+        ArgumentException.ThrowIfNullOrWhiteSpace(rootSource);
+
+        var key = new CacheKey(EntryKind.SqlSelect, fieldMask, dialect.Name, rootSource, stripRootVariable, env, policy, mapping);
+        if (TryGet(key, out string? existing))
+        {
+            return existing;
+        }
+
+        string translated = CelSqlSelectTranslator.TranslateCore(fieldMask, dialect, env, rootSource, stripRootVariable, policy, mapping);
         return Store(key, translated);
     }
 

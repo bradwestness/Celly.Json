@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-11-30
+
+### Added
+- **Zero-DOM JSON projection, PII redaction & RFC 7396 Merge Patch (`Celly.Json`):** Added `CelJsonProjector` (`WriteProjection`, `ProjectToString`, `ProjectToUtf8Bytes`, `WriteMergePatch`, `CreateMergePatchString`) and `CelJsonProjectionOptions` to reshape, filter, redact, augment with CEL-computed fields, or emit RFC 7396 Merge Patches directly via `Utf8JsonWriter`.
+- **Dynamic `SELECT` / AIP-157 field-mask projection (`Celly.Json.Query`):** Added `CelSqlQueryTranslator.TranslateSelect(...)`, `CelQueryCache.GetOrTranslateSelect(...)`, and `ICelQueryDialect.FormatSelectAlias(...)` with full `CelQueryPolicy`, `CelFieldMapping`, and schema type-cast support across PostgreSQL, Cosmos DB, SQL Server, and SQLite.
+- **Case-insensitive search & regex helpers (`Celly.Json.Query`):** Added dialect-aware `containsIgnoreCase`, `startsWithIgnoreCase`, `endsWithIgnoreCase`, `lowerAscii()` / `toLower()`, and `matches(...)` regex translation across SQL dialects (`ILIKE ... ESCAPE '\'` + `~` on PostgreSQL, native `ignoreCase: true` + `RegexMatch` on Cosmos DB, `LOWER(...)` on SQL Server & SQLite), MongoDB (`$regex` / `$options: "i"`), and EF Core / LINQ (`ToLower()`, `Regex.IsMatch`).
+- **Cost-budget endpoint filter (`Celly.Json.AspNetCore`):** Added `CelCostLimitFilter` and `.WithCelCostLimit(...)` on `RouteHandlerBuilder` / `RouteGroupBuilder` using `CelEnv.EstimateCost` + `ICostEstimator` to reject over-budget or unbounded CEL queries with RFC 9457 `422` `ProblemDetails` and `celly.aspnetcore.limit_rejections` (`celly.limit_type = "cost_budget"`) telemetry.
+- **Built-in OpenAPI metadata (`Celly.Json.AspNetCore`):** Implemented `IEndpointParameterMetadataProvider` on `CelFilter` and `CelOrderBy`, publishing `CelQueryParameterMetadata` to endpoint metadata automatically for .NET 10 OpenAPI document generators.
+
 ## [1.5.1] - 2026-11-30
 
 ### Fixed
@@ -103,7 +112,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - JSON Schema static type-checking (`JsonSchemaEnv`, `JsonSchemaEnv.Create<T>()`) and schema-driven cost estimation (`JsonSchemaCostEstimator`).
   - `JsonLibrary` (`json.parse` / `json.stringify`), typed evaluation helpers, and NDJSON streaming helpers.
 
-[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/bradwestness/Celly.Json/compare/v1.5.1...v1.6.0
+[1.5.1]: https://github.com/bradwestness/Celly.Json/compare/v1.5.0...v1.5.1
+[1.5.0]: https://github.com/bradwestness/Celly.Json/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/bradwestness/Celly.Json/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/bradwestness/Celly.Json/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/bradwestness/Celly.Json/compare/v1.1.1...v1.2.0

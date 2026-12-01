@@ -215,7 +215,7 @@ public static class MongoFilterTranslator
                     WriteIn(call.Args[0], call.Args[1]);
                     return;
 
-                case "startsWith" or "endsWith" or "contains":
+                case "startsWith" or "endsWith" or "contains" or "startsWithIgnoreCase" or "endsWithIgnoreCase" or "containsIgnoreCase" or "matches":
                     WriteStringMatch(call);
                     return;
 
@@ -328,21 +328,32 @@ public static class MongoFilterTranslator
                 throw new CelQueryTranslationException($"MongoDB '{call.Function}' requires a field path and constant string argument.");
             }
 
-            string escaped = Regex.Escape(strConst.Value.StringValue);
-            string pattern = call.Function switch
-            {
-                "startsWith" => "^" + escaped,
-                "endsWith" => escaped + "$",
-                "contains" => escaped,
-                _ => throw new InvalidOperationException(),
-            };
+            bool isRegex = call.Function == "matches";
+            bool ignoreCase = call.Function is "startsWithIgnoreCase" or "endsWithIgnoreCase" or "containsIgnoreCase";
+            string rawValue = strConst.Value.StringValue;
+            string pattern = isRegex
+                ? rawValue
+                : BuildEscapedRegexPattern(call.Function, Regex.Escape(rawValue));
 
             _writer.WriteStartObject();
             _writer.WriteStartObject(path);
             _writer.WriteString("$regex", pattern);
+            if (ignoreCase)
+            {
+                _writer.WriteString("$options", "i");
+            }
+
             _writer.WriteEndObject();
             _writer.WriteEndObject();
         }
+
+        private static string BuildEscapedRegexPattern(string fn, string escaped) => fn switch
+        {
+            "startsWith" or "startsWithIgnoreCase" => "^" + escaped,
+            "endsWith" or "endsWithIgnoreCase" => escaped + "$",
+            "contains" or "containsIgnoreCase" => escaped,
+            _ => throw new InvalidOperationException(),
+        };
 
         private void WriteComprehension(ComprehensionExpr comp)
         {

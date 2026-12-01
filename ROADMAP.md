@@ -8,29 +8,7 @@ Items are sequenced by dependency order and practical value. All work follows th
 
 ## Now
 
-Foundational projection, search, and API hardening primitives that unlock downstream features.
-
-### Projection & Transformation
-- **JSON projection, transformation & redaction (`Celly.Json`)**
-  - Evaluate CEL expressions directly into `Utf8JsonWriter` to reshape, filter, redact sensitive fields (PII), or emit RFC 7396 Merge Patches without intermediate object graphs.
-- **Dynamic `SELECT` / field-mask projection (`Celly.Json.Query`)**
-  - Pair `WhereCel` + `OrderByCel` with `CelSqlQueryTranslator.TranslateSelect(...)` (Google AIP-157 field-mask style) to project only requested JSON paths from the database.
-
-### Query Search
-- **Case-insensitive search & regex helpers (`Celly.Json.Query`)**
-  - Dialect-aware case-insensitive string matching (`ILIKE` / `COLLATE` / `LOWER`) and `matches(...)` translation where supported by target databases.
-
-### ASP.NET Core API Hardening & OpenAPI
-- **Cost-budget endpoint filter (`Celly.Json.AspNetCore`)**
-  - Add `WithCelCostLimit(...)` using `JsonSchemaTypeProvider.CostEstimator` + `env.EstimateCost(...)` to reject overly expensive user-supplied `?filter=` expressions before evaluation or database translation, returning RFC 9457 `400`/`422` `ProblemDetails`.
-- **Built-in OpenAPI metadata for `CelFilter` & `CelOrderBy` (`Celly.Json.AspNetCore`)**
-  - Implement `IEndpointParameterMetadataProvider` so .NET 10's built-in OpenAPI document generation automatically emits clean query parameter schemas, descriptions, and examples.
-
----
-
-## Next
-
-High-leverage production patterns built on top of the **Now** primitives.
+High-leverage production patterns built on top of the `v1.6.0` primitives.
 
 ### Policy Pushdown & Security
 - **Partial evaluation / residual AST folding (`Celly.Json` + `Celly.Json.Query`)**
@@ -40,7 +18,7 @@ High-leverage production patterns built on top of the **Now** primitives.
 - **Keyset / cursor pagination from `CelOrderBy` (`Celly.Json.Query`)**
   - Generate deterministic keyset `WHERE` predicates (e.g., `(created_at, id) < (@c0, @c1)`) from AIP-160 ordering clauses to replace slow `OFFSET` scans on large tables.
 - **Declarative response shaping with `CelFields` (`Celly.Json.AspNetCore`)**
-  - Bind `?fields=...` (AIP-157 field masks) and pair with `Celly.Json` projection to trim or redact JSON responses per request or user role.
+  - Bind `?fields=...` (AIP-157 field masks) and pair with `CelJsonProjector` to trim or redact JSON responses per request or user role.
 
 ### Dialect Expansion
 - **MySQL / MariaDB JSON dialect (`Celly.Json.Query`)**
@@ -48,15 +26,21 @@ High-leverage production patterns built on top of the **Now** primitives.
 
 ---
 
-## Later
+## Next
 
-Streaming pipelines, diagnostics, IDE tooling, and optional ecosystem extensions.
+Streaming pipelines and query diagnostics.
 
 ### Streaming & Diagnostics
 - **Async streaming filter & projection (`Celly.Json`)**
   - `IAsyncEnumerable<JsonElement>` and `PipeReader` streaming helpers for HTTP chunked NDJSON, Kafka, or Event Hubs pipelines using a single reused activation.
 - **Query index-friendliness diagnostics (`Celly.Json.Query`)**
   - Lightweight analyzer that inspects a CEL AST + dialect (e.g., `PostgresJsonbGin`) and flags predicates that cannot use an index (leading-wildcard `contains`, `size()`, negated containment).
+
+---
+
+## Later
+
+IDE tooling and optional ecosystem extensions.
 
 ### Tooling & Ecosystem
 - **Compile-time CEL Roslyn analyzer (`Celly.Json.Analyzers`)**

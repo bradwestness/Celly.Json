@@ -204,3 +204,32 @@ var oneOff = await dbContext.Orders
 var customCache = new CelQueryCache(maxEntries: 2048);
 CelSqlQuery pg = CelSqlQueryTranslator.Translate("tier == 'pro'", CelQueryDialects.PostgresJsonb, rootSource: "doc", cache: customCache);
 ```
+
+
+## Dynamic `SELECT` / AIP-157 Field-Mask Projection
+
+Pair `Translate(...)` and `TranslateOrderBy(...)` with `CelSqlQueryTranslator.TranslateSelect(...)` to project only requested JSON paths from the database while enforcing `CelQueryPolicy` and `CelFieldMapping`:
+
+```csharp
+string selectList = CelSqlQueryTranslator.TranslateSelect(
+    "id, user.name, user.age as age",
+    CelQueryDialects.PostgresJsonb,
+    env: schemaEnv,
+    rootSource: "doc",
+    policy: policy);
+
+CelSqlQuery where = CelSqlQueryTranslator.Translate("user.age >= 18", CelQueryDialects.PostgresJsonb, schemaEnv, rootSource: "doc");
+string orderBy = CelSqlQueryTranslator.TranslateOrderBy("user.age desc", CelQueryDialects.PostgresJsonb, schemaEnv, rootSource: "doc");
+
+string sql = where.ToSelectSql("orders", selectList, orderBy);
+```
+
+## Case-Insensitive Search & Regex (`matches`)
+
+| CEL Construct | PostgreSQL `jsonb` | Cosmos DB NoSQL | SQL Server / SQLite | MongoDB | EF Core / LINQ |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `s.containsIgnoreCase('x')` | `ILIKE ('%' \|\| escaped \|\| '%') ESCAPE '\'` | `CONTAINS(s, @p0, true)` | `LOWER(...)` + `CHARINDEX` / `instr` | `{"$regex":"...","$options":"i"}` | `s.ToLower().Contains(x.ToLower())` |
+| `s.startsWithIgnoreCase('x')` | `ILIKE (escaped \|\| '%') ESCAPE '\'` | `STARTSWITH(s, @p0, true)` | `LOWER(...)` + prefix check | `{"$regex":"^...","$options":"i"}` | `s.ToLower().StartsWith(x.ToLower())` |
+| `s.endsWithIgnoreCase('x')` | `ILIKE ('%' \|\| escaped) ESCAPE '\'` | `ENDSWITH(s, @p0, true)` | `LOWER(...)` + suffix check | `{"$regex":"...$","$options":"i"}` | `s.ToLower().EndsWith(x.ToLower())` |
+| `s.lowerAscii()` / `s.toLower()` | `LOWER(s)` | `LOWER(s)` | `LOWER(s)` | — | `s.ToLower()` |
+| `s.matches('^Ali.*')` | `(s ~ @p0)` | `RegexMatch(s, @p0)` | Throws `CelQueryTranslationException` | `{"$regex":"^Ali.*"}` | `Regex.IsMatch(s, pattern)` |

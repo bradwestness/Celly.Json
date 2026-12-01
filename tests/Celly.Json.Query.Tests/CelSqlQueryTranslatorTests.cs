@@ -72,7 +72,7 @@ public sealed class CelSqlQueryTranslatorTests
             CelSqlQueryTranslator.Translate("items.map(i, i.price)", CelQueryDialects.Cosmos));
 
         Assert.Throws<CelQueryTranslationException>(() =>
-            CelSqlQueryTranslator.Translate("user.name.matches('^a')", CelQueryDialects.Cosmos));
+            CelSqlQueryTranslator.Translate("user.name.unknownFunc('^a')", CelQueryDialects.Cosmos));
     }
 
     [Theory]

@@ -83,6 +83,40 @@ public interface ICelQueryDialect
     string FormatStringContains(string targetSql, string substringParamSql);
 
     /// <summary>
+    /// Formats a lowercase string conversion (used for CEL <c>lowerAscii()</c> / <c>toLower()</c>).
+    /// </summary>
+    string FormatStringLower(string targetSql) => $"LOWER({targetSql})";
+
+    /// <summary>
+    /// Formats a case-insensitive string <c>startsWith</c> check.
+    /// </summary>
+    string FormatStringStartsWithIgnoreCase(string targetSql, string prefixParamSql)
+        => FormatStringStartsWith(FormatStringLower(targetSql), FormatStringLower(prefixParamSql));
+
+    /// <summary>
+    /// Formats a case-insensitive string <c>endsWith</c> check.
+    /// </summary>
+    string FormatStringEndsWithIgnoreCase(string targetSql, string suffixParamSql)
+        => FormatStringEndsWith(FormatStringLower(targetSql), FormatStringLower(suffixParamSql));
+
+    /// <summary>
+    /// Formats a case-insensitive string <c>contains</c> check.
+    /// </summary>
+    string FormatStringContainsIgnoreCase(string targetSql, string substringParamSql)
+        => FormatStringContains(FormatStringLower(targetSql), FormatStringLower(substringParamSql));
+
+    /// <summary>
+    /// Optionally formats a CEL <c>matches(pattern)</c> regular-expression check.
+    /// Returns <see langword="null"/> when the dialect does not natively support regular-expression matching.
+    /// </summary>
+    string? FormatStringMatches(string targetSql, string patternParamSql) => null;
+
+    /// <summary>
+    /// Formats a column alias identifier for <c>SELECT</c> projection lists.
+    /// </summary>
+    string FormatSelectAlias(string columnAlias) => $"\"{columnAlias.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+
+    /// <summary>
     /// Formats <c>size(x)</c> for strings or arrays.
     /// </summary>
     string FormatSize(string sourceExpression, IReadOnlyList<string> pathSegments, CelQueryValueKind targetKind);

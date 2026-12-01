@@ -48,6 +48,45 @@ public sealed class CosmosSqlDialect : ICelQueryDialect
         => $"CONTAINS({targetSql}, {substringParamSql})";
 
     /// <inheritdoc />
+    public string FormatStringStartsWithIgnoreCase(string targetSql, string prefixParamSql)
+        => $"STARTSWITH({targetSql}, {prefixParamSql}, true)";
+
+    /// <inheritdoc />
+    public string FormatStringEndsWithIgnoreCase(string targetSql, string suffixParamSql)
+        => $"ENDSWITH({targetSql}, {suffixParamSql}, true)";
+
+    /// <inheritdoc />
+    public string FormatStringContainsIgnoreCase(string targetSql, string substringParamSql)
+        => $"CONTAINS({targetSql}, {substringParamSql}, true)";
+
+    /// <inheritdoc />
+    public string? FormatStringMatches(string targetSql, string patternParamSql)
+        => $"RegexMatch({targetSql}, {patternParamSql})";
+
+    /// <inheritdoc />
+    public string FormatSelectAlias(string columnAlias)
+    {
+        if (CelQueryDialects.IsSimpleIdentifier(columnAlias))
+        {
+            return columnAlias;
+        }
+
+        var sb = new StringBuilder(columnAlias.Length);
+        for (int i = 0; i < columnAlias.Length; i++)
+        {
+            char ch = columnAlias[i];
+            sb.Append(char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_');
+        }
+
+        if (sb.Length == 0 || (!char.IsLetter(sb[0]) && sb[0] != '_'))
+        {
+            sb.Insert(0, '_');
+        }
+
+        return sb.ToString();
+    }
+
+    /// <inheritdoc />
     public string FormatSize(string sourceExpression, IReadOnlyList<string> pathSegments, CelQueryValueKind targetKind)
     {
         string path = FormatPath(sourceExpression, pathSegments);

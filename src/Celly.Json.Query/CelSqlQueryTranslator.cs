@@ -100,6 +100,23 @@ public static class CelSqlQueryTranslator
         => (cache ?? CelQueryCache.Default).GetOrTranslateOrderBy(
             orderBy, dialect, env, rootSource, stripRootVariable, policy, mapping);
 
+    /// <summary>
+    /// Translates a comma-separated Google AIP-157 style field mask (e.g., <c>"id, user.name, user.age as age"</c>)
+    /// into a SQL <c>SELECT</c> projection list (without the leading <c>SELECT</c> keyword) for the specified
+    /// <see cref="ICelQueryDialect"/>, enforcing <paramref name="policy"/> and applying <paramref name="mapping"/>.
+    /// </summary>
+    public static string TranslateSelect(
+        string fieldMask,
+        ICelQueryDialect dialect,
+        CelEnv? env = null,
+        string rootSource = "c",
+        string? stripRootVariable = null,
+        CelQueryPolicy? policy = null,
+        CelFieldMapping? mapping = null,
+        CelQueryCache? cache = null)
+        => (cache ?? CelQueryCache.Default).GetOrTranslateSelect(
+            fieldMask, dialect, env, rootSource, stripRootVariable, policy, mapping);
+
     internal static string TranslateOrderByCore(
         string orderBy,
         ICelQueryDialect dialect,
@@ -272,7 +289,8 @@ public static class CelSqlQueryTranslator
                 "_?_:_" when argc == 3 => TranslateConditional(call.Args[0], call.Args[1], call.Args[2], expectedKind),
                 "_[_]" when argc == 2 => TranslateIndexer(call, expectedKind),
                 "@in" when argc == 2 => TranslateIn(call.Args[0], call.Args[1]),
-                "startsWith" or "endsWith" or "contains" => TranslateStringMethod(fn, call),
+                "startsWith" or "endsWith" or "contains" or "startsWithIgnoreCase" or "endsWithIgnoreCase" or "containsIgnoreCase" or "matches" => TranslateStringMethod(fn, call),
+                "lowerAscii" or "toLower" => TranslateStringLower(call),
                 "size" => TranslateSize(call),
                 _ => throw new CelQueryTranslationException($"Unsupported CEL function '{fn}' for SQL translation."),
             };
@@ -349,8 +367,19 @@ public static class CelSqlQueryTranslator
                 "startsWith" => _dialect.FormatStringStartsWith(targetSql, argSql),
                 "endsWith" => _dialect.FormatStringEndsWith(targetSql, argSql),
                 "contains" => _dialect.FormatStringContains(targetSql, argSql),
+                "startsWithIgnoreCase" => _dialect.FormatStringStartsWithIgnoreCase(targetSql, argSql),
+                "endsWithIgnoreCase" => _dialect.FormatStringEndsWithIgnoreCase(targetSql, argSql),
+                "containsIgnoreCase" => _dialect.FormatStringContainsIgnoreCase(targetSql, argSql),
+                "matches" => _dialect.FormatStringMatches(targetSql, argSql)
+                    ?? throw new CelQueryTranslationException($"Dialect '{_dialect.Name}' does not support CEL matches() regex translation."),
                 _ => throw new InvalidOperationException(),
             };
+        }
+
+        private string TranslateStringLower(CallExpr call)
+        {
+            Expr target = call.Target ?? (call.Args.Count == 1 ? call.Args[0] : throw new CelQueryTranslationException($"Invalid '{call.Function}' call."));
+            return _dialect.FormatStringLower(TranslateExpr(target, CelQueryValueKind.Text));
         }
 
         private string TranslateSize(CallExpr call)

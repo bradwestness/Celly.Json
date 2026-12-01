@@ -225,7 +225,7 @@ public sealed class CelLinqExpressionTranslatorTests : IDisposable
 
         Assert.Throws<CelQueryTranslationException>(() => CelLinqExpressionTranslator.Translate<InMemoryDoc>("nonExistent == 1"));
         Assert.Throws<CelQueryTranslationException>(() => CelLinqExpressionTranslator.Translate<InMemoryDoc>("roles.map(r, r)"));
-        Assert.Throws<CelQueryTranslationException>(() => CelLinqExpressionTranslator.Translate<InMemoryDoc>("name.matches('^A')"));
+        Assert.Throws<CelQueryTranslationException>(() => CelLinqExpressionTranslator.Translate<InMemoryDoc>("name.unknownFunc('^A')"));
         Assert.Throws<CelQueryTranslationException>(() => CelLinqExpressionTranslator.Translate<InMemoryDoc>("age >="));
         Assert.Throws<CelQueryTranslationException>(() => CelLinqExpressionTranslator.Translate<InMemoryDoc>("age"));
     }

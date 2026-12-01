@@ -470,7 +470,8 @@ public static class CelLinqExpressionTranslator
                 "_?_:_" when argc == 3 => TranslateConditional(call.Args[0], call.Args[1], call.Args[2]),
                 "_[_]" when argc == 2 && call.Args[1] is ConstExpr { Value.Kind: ConstantKind.String } keyConst => BindProperty(TranslateExpr(call.Args[0]), keyConst.Value.StringValue),
                 "@in" when argc == 2 => TranslateIn(call.Args[0], call.Args[1]),
-                "startsWith" or "endsWith" or "contains" => TranslateStringMethod(fn, call),
+                "startsWith" or "endsWith" or "contains" or "startsWithIgnoreCase" or "endsWithIgnoreCase" or "containsIgnoreCase" or "matches" => TranslateStringMethod(fn, call),
+                "lowerAscii" or "toLower" => TranslateStringLower(call),
                 "size" => TranslateSize(TranslateExpr(call.Target ?? (argc == 1 ? call.Args[0] : throw new CelQueryTranslationException("Invalid 'size' call.")))),
                 "timestamp" when call.Target is null && argc == 1 && call.Args[0] is ConstExpr { Value.Kind: ConstantKind.String } tsConst => TranslateTimestamp(tsConst.Value.StringValue),
                 _ => throw new CelQueryTranslationException($"Unsupported CEL function '{fn}' for LINQ translation."),
@@ -542,15 +543,33 @@ public static class CelLinqExpressionTranslator
 
             Expression target = TranslateExpr(targetAst);
             Expression arg = TranslateExpr(argAst);
+
+            if (fn == "matches")
+            {
+                return Expression.Call(CelLinqMetadataCache.RegexIsMatch, target, arg);
+            }
+
+            if (fn is "startsWithIgnoreCase" or "endsWithIgnoreCase" or "containsIgnoreCase")
+            {
+                target = Expression.Call(target, CelLinqMetadataCache.StringToLower);
+                arg = Expression.Call(arg, CelLinqMetadataCache.StringToLower);
+            }
+
             MethodInfo method = fn switch
             {
-                "startsWith" => CelLinqMetadataCache.StringStartsWith,
-                "endsWith" => CelLinqMetadataCache.StringEndsWith,
-                "contains" => CelLinqMetadataCache.StringContains,
+                "startsWith" or "startsWithIgnoreCase" => CelLinqMetadataCache.StringStartsWith,
+                "endsWith" or "endsWithIgnoreCase" => CelLinqMetadataCache.StringEndsWith,
+                "contains" or "containsIgnoreCase" => CelLinqMetadataCache.StringContains,
                 _ => throw new InvalidOperationException(),
             };
 
             return Expression.Call(target, method, arg);
+        }
+
+        private MethodCallExpression TranslateStringLower(CallExpr call)
+        {
+            Expr targetAst = call.Target ?? (call.Args.Count == 1 ? call.Args[0] : throw new CelQueryTranslationException($"Invalid '{call.Function}' call."));
+            return Expression.Call(TranslateExpr(targetAst), CelLinqMetadataCache.StringToLower);
         }
 
         private static ConstantExpression TranslateTimestamp(string literal)

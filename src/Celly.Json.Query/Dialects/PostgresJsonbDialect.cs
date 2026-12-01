@@ -97,6 +97,25 @@ public sealed class PostgresJsonbDialect : ICelQueryDialect
         => $"(strpos({targetSql}, {substringParamSql}) > 0)";
 
     /// <inheritdoc />
+    public string FormatStringStartsWithIgnoreCase(string targetSql, string prefixParamSql)
+        => $"({targetSql} ILIKE ({EscapeLikeParam(prefixParamSql)} || '%') ESCAPE '\\')";
+
+    /// <inheritdoc />
+    public string FormatStringEndsWithIgnoreCase(string targetSql, string suffixParamSql)
+        => $"({targetSql} ILIKE ('%' || {EscapeLikeParam(suffixParamSql)}) ESCAPE '\\')";
+
+    /// <inheritdoc />
+    public string FormatStringContainsIgnoreCase(string targetSql, string substringParamSql)
+        => $"({targetSql} ILIKE ('%' || {EscapeLikeParam(substringParamSql)} || '%') ESCAPE '\\')";
+
+    /// <inheritdoc />
+    public string? FormatStringMatches(string targetSql, string patternParamSql)
+        => $"({targetSql} ~ {patternParamSql})";
+
+    private static string EscapeLikeParam(string paramSql)
+        => $"replace(replace(replace({paramSql}, '\\', '\\\\'), '%', '\\%'), '_', '\\_')";
+
+    /// <inheritdoc />
     public string FormatSize(string sourceExpression, IReadOnlyList<string> pathSegments, CelQueryValueKind targetKind)
     {
         if (targetKind == CelQueryValueKind.Text)

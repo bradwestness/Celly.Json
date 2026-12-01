@@ -48,3 +48,30 @@ JsonNode? dom = result.ToJsonNode();
 | `ListValue` | JSON array | Recursively serializes elements |
 | `MapValue` | JSON object | String, int, uint, and bool keys formatted directly |
 | `ErrorValue` / `UnknownValue` | Throws `InvalidOperationException` | Check `result.IsError` first if errors are expected |
+
+## Zero-DOM JSON Projection, Redaction & Merge Patches
+
+`CelJsonProjector` streams field-mask projections, PII redactions, CEL-computed fields, and RFC 7396 JSON Merge Patches directly into `Utf8JsonWriter` without building intermediate `JsonNode` trees:
+
+```csharp
+using var doc = JsonDocument.Parse(json);
+
+string projected = CelJsonProjector.ProjectToString(doc.RootElement, new CelJsonProjectionOptions
+{
+    IncludePaths = ["id", "user.name", "user.ssn", "items.sku"],
+    RedactPaths = new HashSet<string> { "user.ssn" },
+    ComputedFields = new Dictionary<string, CelProgram>
+    {
+        ["isHighValue"] = CelEnv.Default.Compile("total >= 100.0"),
+    },
+});
+
+// Emit an RFC 7396 JSON Merge Patch containing only changed fields and explicit removals
+string patch = CelJsonProjector.CreateMergePatchString(
+    doc.RootElement,
+    new Dictionary<string, CelProgram>
+    {
+        ["status"] = CelEnv.Default.Compile("'shipped'"),
+    },
+    removeFields: ["internalNotes"]);
+```

@@ -2,7 +2,9 @@ using System.Reflection;
 using Celly.Ast;
 using Celly.Checking;
 using Celly.Parsing;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Celly.Json.AspNetCore;
@@ -16,7 +18,7 @@ public sealed record CelOrderByClauseInfo(string Expression, CelAbstractSyntax A
 /// Minimal API query-string binder for a Google AIP-160 style CEL <c>?orderBy=...</c> (or <c>?order_by=...</c>)
 /// expression (e.g., <c>"total desc, user.age asc"</c>).
 /// </summary>
-public sealed class CelOrderBy
+public sealed class CelOrderBy : IEndpointParameterMetadataProvider
 {
     /// <summary>
     /// Shared empty ordering instance representing the absence of an <c>?orderBy=</c> query parameter.
@@ -124,6 +126,24 @@ public sealed class CelOrderBy
         }
 
         return ValueTask.FromResult<CelOrderBy?>(orderBy);
+    }
+
+    /// <summary>
+    /// Populates OpenAPI / endpoint metadata describing this <see cref="CelOrderBy"/> query parameter.
+    /// </summary>
+    public static void PopulateMetadata(ParameterInfo parameter, EndpointBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(parameter);
+        ArgumentNullException.ThrowIfNull(builder);
+
+        string name = parameter.Name ?? "orderBy";
+        builder.Metadata.Add(new CelQueryParameterMetadata(
+            ParameterName: name,
+            Kind: "orderBy",
+            SchemaType: "string",
+            Description: "Comma-separated Google AIP-160 style CEL ordering clauses (e.g., 'total desc, user.age asc').",
+            Example: "createdAt desc, id asc",
+            Required: false));
     }
 
     private static bool TrySplitClauses(

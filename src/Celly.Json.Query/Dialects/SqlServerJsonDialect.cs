@@ -86,6 +86,10 @@ public sealed class SqlServerJsonDialect : ICelQueryDialect
         => $"(CHARINDEX({substringParamSql}, {targetSql}) > 0)";
 
     /// <inheritdoc />
+    public string FormatSelectAlias(string columnAlias)
+        => $"[{columnAlias.Replace("]", "]]", StringComparison.Ordinal)}]";
+
+    /// <inheritdoc />
     public string FormatSize(string sourceExpression, IReadOnlyList<string> pathSegments, CelQueryValueKind targetKind)
     {
         string jsonSource = ResolveSource(sourceExpression);

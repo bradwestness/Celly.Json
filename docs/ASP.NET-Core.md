@@ -107,5 +107,27 @@ builder.Services.AddOpenTelemetry()
 | Counter | `celly.aspnetcore.evaluations` | `celly.source` (`authorization` / `endpoint_filter`), `celly.outcome` (`allowed` / `denied` / `error`) |
 | Histogram | `celly.aspnetcore.evaluation.duration` (`ms`) | `celly.source`, `celly.outcome` |
 | Counter | `celly.aspnetcore.program_cache.lookups` | `celly.cache.result` (`hit` / `miss`) |
-| Counter | `celly.aspnetcore.limit_rejections` | `celly.source`, `celly.limit_type` (`eval_limits`) |
+| Counter | `celly.aspnetcore.limit_rejections` | `celly.source`, `celly.limit_type` (`eval_limits` / `cost_budget`) |
 | Activity | `celly.eval` | `celly.source`, `celly.parse_json_body`, `celly.outcome` |
+
+## Static Cost-Budget Endpoint Filter (`WithCelCostLimit`)
+
+Protect Minimal API endpoints accepting user-supplied `?filter=` or `?orderBy=` expressions by estimating static CEL cost with `JsonSchemaTypeProvider.CostEstimator` before execution:
+
+```csharp
+var provider = JsonSchemaTypeProvider.FromJson(schemaJson);
+CelEnv schemaEnv = JsonSchemaEnv.Create(schemaJson);
+
+builder.Services.AddSingleton(schemaEnv);
+builder.Services.AddSingleton(provider.CostEstimator);
+
+app.MapGet("/orders", (CelFilter filter, CelOrderBy orderBy) => Results.Ok())
+    .WithCelProblemDetails()
+    .WithCelCostLimit(maxCost: 150);
+```
+
+Over-budget or unbounded expressions are rejected with an RFC 9457 `422 Unprocessable Entity` `ProblemDetails` response containing `maxAllowedCost`, `estimatedMaxCost`, and `isUnbounded` extensions, and increment the `celly.aspnetcore.limit_rejections` metric with `celly.limit_type = "cost_budget"`.
+
+## Built-in OpenAPI Parameter Metadata
+
+Both `CelFilter` and `CelOrderBy` implement `IEndpointParameterMetadataProvider`, automatically attaching `CelQueryParameterMetadata` (`ParameterName`, `Kind`, `SchemaType`, `Description`, `Example`) to Minimal API endpoint metadata for .NET 10 OpenAPI document transformers.
