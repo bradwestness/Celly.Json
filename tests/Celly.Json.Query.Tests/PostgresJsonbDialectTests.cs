@@ -10,7 +10,7 @@ public sealed class PostgresJsonbDialectTests
             CelQueryDialects.PostgresJsonb,
             rootSource: "doc");
 
-        Assert.Contains("((doc #>> '{\"user\",\"age\"}')::bigint) >= @p0", q.WhereClause, StringComparison.Ordinal);
+        Assert.Contains("((doc #>> '{\"user\",\"age\"}')::double precision) >= @p0", q.WhereClause, StringComparison.Ordinal);
         Assert.Contains("((doc #> '{\"user\"}') ? 'email')", q.WhereClause, StringComparison.Ordinal);
         Assert.Contains("starts_with((doc #>> '{\"user\",\"name\"}'), @p1)", q.WhereClause, StringComparison.Ordinal);
     }
@@ -45,7 +45,7 @@ public sealed class PostgresJsonbDialectTests
             CelQueryDialects.PostgresJsonb,
             rootSource: "doc");
 
-        Assert.Equal("(((doc #>> '{\"user\",\"age\"}')::bigint) = ANY(@p0))", intQuery.WhereClause);
+        Assert.Equal("(((doc #>> '{\"user\",\"age\"}')::double precision) = ANY(@p0))", intQuery.WhereClause);
         Assert.Single(intQuery.Parameters);
         Assert.Equal([18L, 25L, 32L], Assert.IsType<long[]>(intQuery.Parameters[0].Value));
 
@@ -152,5 +152,47 @@ public sealed class PostgresJsonbDialectTests
             rootSource: "doc");
         Assert.DoesNotContain("@>", standard.WhereClause, StringComparison.Ordinal);
         Assert.NotEqual(CelQueryDialects.PostgresJsonb.Name, CelQueryDialects.PostgresJsonbGin.Name);
+    }
+
+    [Fact]
+    public void UntypedIntegerLiteralWidensToNumber_SchemaTypedIntegerKeepsBigInt()
+    {
+        // Untyped comparisons with integer literals widen to double precision so decimal JSON values (e.g. 95.5) do not fail ::bigint casts
+        CelSqlQuery gt = CelSqlQueryTranslator.Translate("score > 85", CelQueryDialects.PostgresJsonb, rootSource: "doc");
+        Assert.Equal("(((doc #>> '{\"score\"}')::double precision) > @p0)", gt.WhereClause);
+        Assert.Equal(85L, gt.Parameters[0].Value);
+
+        CelSqlQuery reversed = CelSqlQueryTranslator.Translate("85 < score", CelQueryDialects.PostgresJsonb, rootSource: "doc");
+        Assert.Equal("(@p0 < ((doc #>> '{\"score\"}')::double precision))", reversed.WhereClause);
+
+        CelSqlQuery eq = CelSqlQueryTranslator.Translate("score == 85", CelQueryDialects.PostgresJsonb, rootSource: "doc");
+        Assert.Equal("(((doc #>> '{\"score\"}')::double precision) = @p0)", eq.WhereClause);
+
+        CelSqlQuery arrContains = CelSqlQueryTranslator.Translate("85 in scores", CelQueryDialects.PostgresJsonb, rootSource: "doc");
+        Assert.Contains("((_arr #>> '{}')::double precision) = @p0", arrContains.WhereClause, StringComparison.Ordinal);
+
+        CelSqlQuery arith = CelSqlQueryTranslator.Translate("score + 1 > 85", CelQueryDialects.PostgresJsonb, rootSource: "doc");
+        Assert.Contains("((doc #>> '{\"score\"}')::double precision)", arith.WhereClause, StringComparison.Ordinal);
+
+        // Schema-typed integer fields still emit exact ::bigint casts
+        CelEnv env = JsonSchemaEnv.Create("""
+            {
+              "type": "object",
+              "properties": {
+                "user": {
+                  "type": "object",
+                  "properties": {
+                    "age": { "type": "integer" }
+                  }
+                }
+              }
+            }
+            """);
+
+        CelSqlQuery typedGt = CelSqlQueryTranslator.Translate("user.age >= 18", CelQueryDialects.PostgresJsonb, env, rootSource: "doc");
+        Assert.Equal("(((doc #>> '{\"user\",\"age\"}')::bigint) >= @p0)", typedGt.WhereClause);
+
+        CelSqlQuery typedIn = CelSqlQueryTranslator.Translate("user.age in [18, 25, 32]", CelQueryDialects.PostgresJsonb, env, rootSource: "doc");
+        Assert.Equal("(((doc #>> '{\"user\",\"age\"}')::bigint) = ANY(@p0))", typedIn.WhereClause);
     }
 }

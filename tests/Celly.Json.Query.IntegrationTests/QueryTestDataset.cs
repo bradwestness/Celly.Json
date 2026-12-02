@@ -23,6 +23,9 @@ internal static class QueryTestDataset
         ["user.name.contains('ar')"],
         ["size(user.roles) == 2"],
         ["score > 85.0"],
+        ["score > 85"],
+        ["85 < score"],
+        ["score in [40, 82, 95]"],
         ["items.exists(i, i.price >= 50 && i.qty > 0)"],
         ["items.all(i, i.qty > 0)"],
     ];

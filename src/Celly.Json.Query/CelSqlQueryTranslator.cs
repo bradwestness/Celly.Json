@@ -366,7 +366,7 @@ public static class CelSqlQueryTranslator
                 "_!=_" when argc == 2 => TranslateEquality(call.Args[0], call.Args[1], isEqual: false),
                 "_<_" or "_<=_" or "_>_" or "_>=_" when argc == 2 => TranslateOrderingComparison(fn, call.Args[0], call.Args[1]),
                 "_+_" or "_-_" or "_*_" or "_/_" or "_%_" when argc == 2 => TranslateArithmetic(fn, call.Args[0], call.Args[1], expectedKind),
-                "-_" when argc == 1 => $"(-{TranslateExpr(call.Args[0], ResolveKind(call.Args[0], expectedKind == CelQueryValueKind.Unknown ? CelQueryValueKind.Integer : expectedKind))})",
+                "-_" when argc == 1 => $"(-{TranslateExpr(call.Args[0], ResolveKind(call.Args[0], expectedKind == CelQueryValueKind.Unknown ? CelQueryValueKind.Number : expectedKind))})",
                 "_?_:_" when argc == 3 => TranslateConditional(call.Args[0], call.Args[1], call.Args[2], expectedKind),
                 "_[_]" when argc == 2 => TranslateIndexer(call, expectedKind),
                 "@in" when argc == 2 => TranslateIn(call.Args[0], call.Args[1]),
@@ -862,7 +862,7 @@ public static class CelSqlQueryTranslator
                             }
 
                             typedArray = arr;
-                            elementKind = CelQueryValueKind.Integer;
+                            elementKind = CelQueryValueKind.Number;
                             return true;
                         }
                     }
@@ -875,12 +875,25 @@ public static class CelSqlQueryTranslator
         private CelQueryValueKind InferComparisonKind(Expr left, Expr right)
         {
             CelQueryValueKind l = InferFromExpr(left);
-            if (l != CelQueryValueKind.Unknown)
+            CelQueryValueKind r = InferFromExpr(right);
+
+            if (l == CelQueryValueKind.Unknown)
+            {
+                return r;
+            }
+
+            if (r == CelQueryValueKind.Unknown)
             {
                 return l;
             }
 
-            return InferFromExpr(right);
+            if ((l == CelQueryValueKind.Integer && r == CelQueryValueKind.Number) ||
+                (l == CelQueryValueKind.Number && r == CelQueryValueKind.Integer))
+            {
+                return CelQueryValueKind.Number;
+            }
+
+            return l;
         }
 
         private CelQueryValueKind InferFromExpr(Expr expr)
@@ -891,8 +904,7 @@ public static class CelSqlQueryTranslator
                 {
                     ConstantKind.Null => CelQueryValueKind.Null,
                     ConstantKind.Bool => CelQueryValueKind.Boolean,
-                    ConstantKind.Int or ConstantKind.Uint => CelQueryValueKind.Integer,
-                    ConstantKind.Double => CelQueryValueKind.Number,
+                    ConstantKind.Int or ConstantKind.Uint or ConstantKind.Double => CelQueryValueKind.Number,
                     ConstantKind.String => CelQueryValueKind.Text,
                     _ => CelQueryValueKind.Unknown,
                 };

@@ -248,8 +248,7 @@ internal static class CelKeysetPaginator
     private static CelQueryValueKind InferValueKind(object value) => value switch
     {
         bool => CelQueryValueKind.Boolean,
-        sbyte or byte or short or ushort or int or uint or long or ulong => CelQueryValueKind.Integer,
-        float or double or decimal => CelQueryValueKind.Number,
+        sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal => CelQueryValueKind.Number,
         string or DateTime or DateTimeOffset or DateOnly or TimeOnly or Guid => CelQueryValueKind.Text,
         _ => CelQueryValueKind.Unknown,
     };

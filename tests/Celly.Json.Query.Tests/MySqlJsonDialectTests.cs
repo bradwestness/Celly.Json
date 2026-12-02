@@ -116,4 +116,12 @@ public sealed class MySqlJsonDialectTests
         Assert.Contains("(doc ->> '$.name') AS `name`", select, StringComparison.Ordinal);
         Assert.Contains("JSON_EXTRACT(doc, '$.roles') AS `user_roles`", select, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void UntypedIntegerLiteralWidensToDouble()
+    {
+        CelSqlQuery untyped = CelSqlQueryTranslator.Translate("score > 85", CelQueryDialects.MySql, rootSource: "doc");
+        Assert.Equal("(CAST((doc ->> '$.score') AS DOUBLE) > @p0)", untyped.WhereClause);
+        Assert.Equal(85L, untyped.Parameters[0].Value);
+    }
 }

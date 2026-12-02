@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-02
+
+### Fixed
+- **Untyped numeric cast safety in SQL translation (`Celly.Json.Query`):** Widened integer-literal type inference in `CelSqlQueryTranslator` and untyped integer cursor inference in `CelKeysetPaginator` to `CelQueryValueKind.Number` (`::double precision` on PostgreSQL, `FLOAT` on SQL Server, `DOUBLE` on MySQL) so untyped JSON fields holding decimal values (e.g., `95.5`) no longer raise cast errors or truncate when compared against integer literals (e.g., `score > 85`, `score in [40, 82, 95]`). Fields statically declared as `"type": "integer"` via `JsonSchemaEnv` continue to emit exact `::bigint` / `BIGINT` / `SIGNED` casts.
+- **`README.md` Quick Start:** Fixed stale `TranslatedSqlQuery` / `.Sql` references to use `CelSqlQuery` / `.WhereClause`.
+
 ## [1.7.0] - 2026-12-01
 
 ### Added

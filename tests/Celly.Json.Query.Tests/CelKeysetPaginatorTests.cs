@@ -16,7 +16,7 @@ public sealed class CelKeysetPaginatorTests
             [42],
             CelQueryDialects.PostgresJsonb,
             rootSource: "doc");
-        Assert.Equal("(((doc #>> '{\"id\"}')::bigint) > @p0)", ascAfter.WhereClause);
+        Assert.Equal("(((doc #>> '{\"id\"}')::double precision) > @p0)", ascAfter.WhereClause);
         Assert.Single(ascAfter.Parameters);
         Assert.Equal(42L, ascAfter.Parameters[0].Value);
 
@@ -26,7 +26,7 @@ public sealed class CelKeysetPaginatorTests
             CelQueryDialects.PostgresJsonb,
             CelKeysetDirection.After,
             rootSource: "doc");
-        Assert.Equal("(((doc #>> '{\"id\"}')::bigint) < @p0)", descAfter.WhereClause);
+        Assert.Equal("(((doc #>> '{\"id\"}')::double precision) < @p0)", descAfter.WhereClause);
 
         CelSqlQuery descBefore = CelSqlQueryTranslator.TranslateKeyset(
             "id desc",
@@ -34,7 +34,7 @@ public sealed class CelKeysetPaginatorTests
             CelQueryDialects.PostgresJsonb,
             CelKeysetDirection.Before,
             rootSource: "doc");
-        Assert.Equal("(((doc #>> '{\"id\"}')::bigint) > @p0)", descBefore.WhereClause);
+        Assert.Equal("(((doc #>> '{\"id\"}')::double precision) > @p0)", descBefore.WhereClause);
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class CelKeysetPaginatorTests
             rootSource: "doc");
 
         Assert.Equal(
-            "(((doc #>> '{\"createdAt\"}'), ((doc #>> '{\"id\"}')::bigint)) < (@p0, @p1))",
+            "(((doc #>> '{\"createdAt\"}'), ((doc #>> '{\"id\"}')::double precision)) < (@p0, @p1))",
             pg.WhereClause);
         Assert.Equal(2, pg.Parameters.Count);
         Assert.Equal("2026-01-15T00:00:00Z", pg.Parameters[0].Value);
@@ -60,7 +60,7 @@ public sealed class CelKeysetPaginatorTests
             rootSource: "doc");
 
         Assert.Equal(
-            "(((doc ->> '$.createdAt'), CAST((doc ->> '$.id') AS SIGNED)) > (@p0, @p1))",
+            "(((doc ->> '$.createdAt'), CAST((doc ->> '$.id') AS DOUBLE)) > (@p0, @p1))",
             mysql.WhereClause);
     }
 
@@ -74,7 +74,7 @@ public sealed class CelKeysetPaginatorTests
             rootSource: "doc");
 
         Assert.Equal(
-            "((((doc #>> '{\"priority\"}')::bigint) < @p0) OR ((((doc #>> '{\"priority\"}')::bigint) = @p0) AND (((doc #>> '{\"id\"}')::bigint) > @p1)))",
+            "((((doc #>> '{\"priority\"}')::double precision) < @p0) OR ((((doc #>> '{\"priority\"}')::double precision) = @p0) AND (((doc #>> '{\"id\"}')::double precision) > @p1)))",
             pgMixed.WhereClause);
 
         CelSqlQuery sqlServer = CelSqlQueryTranslator.TranslateKeyset(
@@ -85,7 +85,7 @@ public sealed class CelKeysetPaginatorTests
 
         Assert.Contains(" OR ", sqlServer.WhereClause, StringComparison.Ordinal);
         Assert.Contains("JSON_VALUE(doc, '$.createdAt') < @p0", sqlServer.WhereClause, StringComparison.Ordinal);
-        Assert.Contains("CAST(JSON_VALUE(doc, '$.id') AS BIGINT) < @p1", sqlServer.WhereClause, StringComparison.Ordinal);
+        Assert.Contains("CAST(JSON_VALUE(doc, '$.id') AS FLOAT) < @p1", sqlServer.WhereClause, StringComparison.Ordinal);
 
         CelSqlQuery cosmos = CelSqlQueryTranslator.TranslateKeyset(
             "createdAt desc, id desc",

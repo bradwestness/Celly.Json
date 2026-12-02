@@ -96,8 +96,8 @@ api.MapGet("/", (CelFilter filter, CelOrderBy orderBy, CelQueryPolicy policy) =>
     var sql = filter.HasValue
         ? CelSqlQueryTranslator.Translate(filter.Ast!, CelQueryDialects.PostgresJsonbGin, policy: policy)
         : null;
-    // Execute parameterized query with sql.Sql and sql.Parameters
-    return Results.Ok(new { sql?.Sql, Clauses = orderBy.Clauses.Count });
+    // Execute parameterized query with sql.WhereClause and sql.Parameters
+    return Results.Ok(new { sql?.WhereClause, Clauses = orderBy.Clauses.Count });
 });
 ```
 
@@ -107,10 +107,11 @@ api.MapGet("/", (CelFilter filter, CelOrderBy orderBy, CelQueryPolicy policy) =>
 using Celly.Json.Query;
 
 // PostgreSQL jsonb with GIN containment (@>)
-TranslatedSqlQuery pg = CelSqlQueryTranslator.Translate(
+CelSqlQuery pg = CelSqlQueryTranslator.Translate(
     "status == 'paid' && 'rush' in tags",
-    CelQueryDialects.PostgresJsonbGin);
-// pg.Sql => "(data @> CAST(@p0 AS jsonb) AND data @> CAST(@p1 AS jsonb))"
+    CelQueryDialects.PostgresJsonbGin,
+    rootSource: "data");
+// pg.WhereClause => "((data @> CAST(@p0 AS jsonb)) AND (data @> CAST(@p1 AS jsonb)))"
 
 // EF Core / IQueryable<T> filtering & AIP-160 ordering
 IQueryable<Order> query = db.Orders
