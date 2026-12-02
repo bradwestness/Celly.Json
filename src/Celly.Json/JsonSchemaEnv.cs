@@ -14,16 +14,25 @@ namespace Celly.Json;
 /// </summary>
 public static class JsonSchemaEnv
 {
-    private static JsonSerializerOptions? s_defaultExportOptions;
-
     [RequiresUnreferencedCode("Uses DefaultJsonTypeInfoResolver for reflection-based JSON Schema export.")]
     [RequiresDynamicCode("Uses DefaultJsonTypeInfoResolver for reflection-based JSON Schema export.")]
-    private static JsonSerializerOptions GetDefaultExportOptions()
-        => s_defaultExportOptions ??= new JsonSerializerOptions
+    private static JsonSerializerOptions GetDefaultExportOptions() => DefaultExportOptionsHolder.Instance.Value;
+
+    private static class DefaultExportOptionsHolder
+    {
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Only accessed from GetDefaultExportOptions which is annotated with RequiresUnreferencedCode.")]
+        [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Only accessed from GetDefaultExportOptions which is annotated with RequiresDynamicCode.")]
+        internal static readonly Lazy<JsonSerializerOptions> Instance = new(() =>
         {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
-        };
+            var options = new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
+            };
+            options.MakeReadOnly();
+            return options;
+        });
+    }
     /// <summary>
     /// Creates a <see cref="CelEnv"/> where the root JSON Schema object's properties are
     /// declared as statically typed top-level CEL variables (pairs with <see cref="JsonElementActivation"/>

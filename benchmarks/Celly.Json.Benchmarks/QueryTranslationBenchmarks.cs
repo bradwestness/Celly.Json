@@ -10,7 +10,8 @@ public class QueryTranslationBenchmarks
     private const string Expression =
         "user.age >= 18 && user.active && 'admin' in user.roles && items.exists(i, i.price >= 50 && i.qty > 0)";
 
-    private CelAbstractSyntax _ast = null!;
+    private CelAbstractSyntax _ast = CelEnv.Default.Parse(Expression).Ast
+        ?? throw new InvalidOperationException("Failed to parse CEL expression.");
 
     public sealed class BenchmarkOrder
     {
@@ -34,7 +35,8 @@ public class QueryTranslationBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        _ast = CelEnv.Default.Parse(Expression).Ast!;
+        _ast = CelEnv.Default.Parse(Expression).Ast
+            ?? throw new InvalidOperationException("Failed to parse CEL expression.");
     }
 
     [Benchmark]

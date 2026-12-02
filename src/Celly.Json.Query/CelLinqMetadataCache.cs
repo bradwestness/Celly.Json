@@ -14,12 +14,18 @@ namespace Celly.Json.Query;
 [RequiresDynamicCode(CelLinqExpressionTranslator.AotMessage)]
 internal static class CelLinqMetadataCache
 {
-    public static readonly PropertyInfo StringLength = typeof(string).GetProperty(nameof(string.Length))!;
-    public static readonly MethodInfo StringStartsWith = typeof(string).GetMethod(nameof(string.StartsWith), [typeof(string)])!;
-    public static readonly MethodInfo StringEndsWith = typeof(string).GetMethod(nameof(string.EndsWith), [typeof(string)])!;
-    public static readonly MethodInfo StringContains = typeof(string).GetMethod(nameof(string.Contains), [typeof(string)])!;
-    public static readonly MethodInfo StringToLower = typeof(string).GetMethod(nameof(string.ToLower), Type.EmptyTypes)!;
-    public static readonly MethodInfo RegexIsMatch = typeof(Regex).GetMethod(nameof(Regex.IsMatch), [typeof(string), typeof(string)])!;
+    public static readonly PropertyInfo StringLength = typeof(string).GetProperty(nameof(string.Length))
+        ?? throw new InvalidOperationException("Could not resolve string.Length.");
+    public static readonly MethodInfo StringStartsWith = typeof(string).GetMethod(nameof(string.StartsWith), [typeof(string)])
+        ?? throw new InvalidOperationException("Could not resolve string.StartsWith(string).");
+    public static readonly MethodInfo StringEndsWith = typeof(string).GetMethod(nameof(string.EndsWith), [typeof(string)])
+        ?? throw new InvalidOperationException("Could not resolve string.EndsWith(string).");
+    public static readonly MethodInfo StringContains = typeof(string).GetMethod(nameof(string.Contains), [typeof(string)])
+        ?? throw new InvalidOperationException("Could not resolve string.Contains(string).");
+    public static readonly MethodInfo StringToLower = typeof(string).GetMethod(nameof(string.ToLower), Type.EmptyTypes)
+        ?? throw new InvalidOperationException("Could not resolve string.ToLower().");
+    public static readonly MethodInfo RegexIsMatch = typeof(Regex).GetMethod(nameof(Regex.IsMatch), [typeof(string), typeof(string)])
+        ?? throw new InvalidOperationException("Could not resolve Regex.IsMatch(string, string).");
 
     private static readonly MethodInfo s_enumerableAny2 = typeof(Enumerable)
         .GetMethods(BindingFlags.Public | BindingFlags.Static)
@@ -53,9 +59,11 @@ internal static class CelLinqMetadataCache
         .GetMethods(BindingFlags.Public | BindingFlags.Static)
         .Single(m => m.Name == nameof(Queryable.ThenByDescending) && m.GetParameters().Length == 2);
 
+    private readonly record struct OrderByKey(Type SourceType, Type KeyType);
+
     private static readonly ConcurrentDictionary<Type, TypeMetadata> s_typeCache = new();
     private static readonly ConcurrentDictionary<Type, ElementMethods> s_elementMethodsCache = new();
-    private static readonly ConcurrentDictionary<(Type SourceType, Type KeyType), OrderByMethods> s_orderByMethodsCache = new();
+    private static readonly ConcurrentDictionary<OrderByKey, OrderByMethods> s_orderByMethodsCache = new();
 
     public static TypeMetadata GetTypeMetadata(Type type)
         => s_typeCache.GetOrAdd(type, static t => BuildTypeMetadata(t));
@@ -64,7 +72,7 @@ internal static class CelLinqMetadataCache
         => s_elementMethodsCache.GetOrAdd(elementType, static t => BuildElementMethods(t));
 
     public static OrderByMethods GetOrderByMethods(Type sourceType, Type keyType)
-        => s_orderByMethodsCache.GetOrAdd((sourceType, keyType), static key => new OrderByMethods
+        => s_orderByMethodsCache.GetOrAdd(new OrderByKey(sourceType, keyType), static key => new OrderByMethods
         {
             OrderBy = s_orderBy.MakeGenericMethod(key.SourceType, key.KeyType),
             OrderByDescending = s_orderByDescending.MakeGenericMethod(key.SourceType, key.KeyType),

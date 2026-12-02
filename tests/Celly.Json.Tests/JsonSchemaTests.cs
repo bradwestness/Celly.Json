@@ -7,11 +7,14 @@ using Celly.Values;
 
 namespace Celly.Json.Tests;
 
-internal sealed record AotCustomerDto(int Id, string Name, bool Active, List<string> Roles);
+internal sealed record AotCustomerDto(int Id, string Name, bool Active, IReadOnlyList<string> Roles);
 internal sealed record AotInvoiceDto(AotCustomerDto Customer, double Total);
+internal sealed record CustomerDto(int Id, string Name, bool Active, IReadOnlyList<string> Roles);
+internal sealed record InvoiceDto(CustomerDto Customer, double Total);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(AotInvoiceDto))]
+[JsonSerializable(typeof(InvoiceDto))]
 internal sealed partial class SchemaTestJsonContext : JsonSerializerContext;
 
 public sealed class JsonSchemaTests
@@ -211,9 +214,6 @@ public sealed class JsonSchemaTests
         Assert.False(looseEnv.Check(looseEnv.Parse("user.extra == 'ok'").Ast!).HasErrors);
     }
 
-    private sealed record CustomerDto(int Id, string Name, bool Active, List<string> Roles);
-    private sealed record InvoiceDto(CustomerDto Customer, double Total);
-
     [Fact]
     public void CreateFromDotNetType_ChecksAndEvaluates()
     {
@@ -228,7 +228,7 @@ public sealed class JsonSchemaTests
 
         string json = JsonSerializer.Serialize(
             new InvoiceDto(new CustomerDto(7, "Ada", true, ["vip", "beta"]), 149.99),
-            JsonSerializerOptions.Web);
+            SchemaTestJsonContext.Default.InvoiceDto);
 
         Assert.True(env.Program(valid.Ast!).EvalJsonBool(json));
     }
@@ -246,7 +246,7 @@ public sealed class JsonSchemaTests
 
         string json = JsonSerializer.Serialize(
             new InvoiceDto(new CustomerDto(1, "Ada", true, []), 99.5),
-            JsonSerializerOptions.Web);
+            SchemaTestJsonContext.Default.InvoiceDto);
         using JsonDocument doc = JsonDocument.Parse(json);
 
         var activation = new JsonVariableActivation("inv", doc.RootElement);

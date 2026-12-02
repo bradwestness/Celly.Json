@@ -77,31 +77,31 @@ public sealed class JsonElementActivation : IActivation
         int count = _cacheCount;
         if (count > 0)
         {
-            if (ReferenceEquals(_k0, name) || string.Equals(_k0, name, StringComparison.Ordinal))
+            if (_v0 is not null && (ReferenceEquals(_k0, name) || string.Equals(_k0, name, StringComparison.Ordinal)))
             {
-                value = _v0!;
+                value = _v0;
                 return true;
             }
 
             if (count > 1)
             {
-                if (ReferenceEquals(_k1, name) || string.Equals(_k1, name, StringComparison.Ordinal))
+                if (_v1 is not null && (ReferenceEquals(_k1, name) || string.Equals(_k1, name, StringComparison.Ordinal)))
                 {
-                    value = _v1!;
+                    value = _v1;
                     return true;
                 }
 
                 if (count > 2)
                 {
-                    if (ReferenceEquals(_k2, name) || string.Equals(_k2, name, StringComparison.Ordinal))
+                    if (_v2 is not null && (ReferenceEquals(_k2, name) || string.Equals(_k2, name, StringComparison.Ordinal)))
                     {
-                        value = _v2!;
+                        value = _v2;
                         return true;
                     }
 
-                    if (count > 3 && (ReferenceEquals(_k3, name) || string.Equals(_k3, name, StringComparison.Ordinal)))
+                    if (count > 3 && _v3 is not null && (ReferenceEquals(_k3, name) || string.Equals(_k3, name, StringComparison.Ordinal)))
                     {
-                        value = _v3!;
+                        value = _v3;
                         return true;
                     }
                 }
@@ -120,7 +120,7 @@ public sealed class JsonElementActivation : IActivation
             return _fallback.TryFind(name, out value);
         }
 
-        value = null!;
+        value = NullValue.Instance;
         return false;
     }
 
@@ -199,31 +199,31 @@ public sealed class JsonNodeActivation : IActivation
         int count = _cacheCount;
         if (count > 0)
         {
-            if (ReferenceEquals(_k0, name) || string.Equals(_k0, name, StringComparison.Ordinal))
+            if (_v0 is not null && (ReferenceEquals(_k0, name) || string.Equals(_k0, name, StringComparison.Ordinal)))
             {
-                value = _v0!;
+                value = _v0;
                 return true;
             }
 
             if (count > 1)
             {
-                if (ReferenceEquals(_k1, name) || string.Equals(_k1, name, StringComparison.Ordinal))
+                if (_v1 is not null && (ReferenceEquals(_k1, name) || string.Equals(_k1, name, StringComparison.Ordinal)))
                 {
-                    value = _v1!;
+                    value = _v1;
                     return true;
                 }
 
                 if (count > 2)
                 {
-                    if (ReferenceEquals(_k2, name) || string.Equals(_k2, name, StringComparison.Ordinal))
+                    if (_v2 is not null && (ReferenceEquals(_k2, name) || string.Equals(_k2, name, StringComparison.Ordinal)))
                     {
-                        value = _v2!;
+                        value = _v2;
                         return true;
                     }
 
-                    if (count > 3 && (ReferenceEquals(_k3, name) || string.Equals(_k3, name, StringComparison.Ordinal)))
+                    if (count > 3 && _v3 is not null && (ReferenceEquals(_k3, name) || string.Equals(_k3, name, StringComparison.Ordinal)))
                     {
-                        value = _v3!;
+                        value = _v3;
                         return true;
                     }
                 }
@@ -233,30 +233,7 @@ public sealed class JsonNodeActivation : IActivation
         if (JsonNodeConverter.TryGetProperty(_root, name, _options.PropertyNameComparison, out JsonNode? prop))
         {
             value = JsonNodeConverter.ToCelValue(prop, _options);
-            switch (_cacheCount)
-            {
-                case 0:
-                    _k0 = name;
-                    _v0 = value;
-                    _cacheCount = 1;
-                    break;
-                case 1:
-                    _k1 = name;
-                    _v1 = value;
-                    _cacheCount = 2;
-                    break;
-                case 2:
-                    _k2 = name;
-                    _v2 = value;
-                    _cacheCount = 3;
-                    break;
-                case 3:
-                    _k3 = name;
-                    _v3 = value;
-                    _cacheCount = 4;
-                    break;
-            }
-
+            Cache(name, value);
             return true;
         }
 
@@ -265,8 +242,36 @@ public sealed class JsonNodeActivation : IActivation
             return _fallback.TryFind(name, out value);
         }
 
-        value = null!;
+        value = NullValue.Instance;
         return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void Cache(string name, CelValue value)
+    {
+        switch (_cacheCount)
+        {
+            case 0:
+                _k0 = name;
+                _v0 = value;
+                _cacheCount = 1;
+                break;
+            case 1:
+                _k1 = name;
+                _v1 = value;
+                _cacheCount = 2;
+                break;
+            case 2:
+                _k2 = name;
+                _v2 = value;
+                _cacheCount = 3;
+                break;
+            case 3:
+                _k3 = name;
+                _v3 = value;
+                _cacheCount = 4;
+                break;
+        }
     }
 }
 
@@ -317,7 +322,7 @@ public sealed class JsonVariableActivation : IActivation
             return _fallback.TryFind(name, out value);
         }
 
-        value = null!;
+        value = NullValue.Instance;
         return false;
     }
 }

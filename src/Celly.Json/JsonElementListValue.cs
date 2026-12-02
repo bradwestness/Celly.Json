@@ -135,7 +135,7 @@ public sealed class JsonElementListValue : ListValue, IContainsTester, ISizedVal
         {
             private JsonElement.ArrayEnumerator _inner = array.EnumerateArray();
             private readonly CelJsonOptions _options = options;
-            private CelValue _current = null!;
+            private CelValue _current = NullValue.Instance;
 
             public CelValue Current => _current;
 

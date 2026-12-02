@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Celly.Ast;
 using Celly.Checking;
 using Celly.Interpreter;
@@ -80,7 +81,7 @@ internal sealed class CelAstFolder
             return new FoldResult(id, null);
         }
 
-        if (TryToLiteralExpr(value, id.Id, out Expr lit))
+        if (TryToLiteralExpr(value, id.Id, out Expr? lit))
         {
             RecordConstantType(lit.Id, value);
             return new FoldResult(lit, value);
@@ -92,9 +93,9 @@ internal sealed class CelAstFolder
     private FoldResult FoldSelect(SelectExpr sel)
     {
         FoldResult operand = FoldExpr(sel.Operand);
-        if (operand.IsKnown && TrySelectField(operand.KnownValue!, sel.Field, sel.TestOnly, out CelValue fieldVal))
+        if (operand.KnownValue is { } knownOperand && TrySelectField(knownOperand, sel.Field, sel.TestOnly, out CelValue? fieldVal))
         {
-            if (TryToLiteralExpr(fieldVal, sel.Id, out Expr lit))
+            if (TryToLiteralExpr(fieldVal, sel.Id, out Expr? lit))
             {
                 RecordConstantType(lit.Id, fieldVal);
                 return new FoldResult(lit, fieldVal);
@@ -238,9 +239,9 @@ internal sealed class CelAstFolder
         }
 
         var rebuilt = new CallExpr(call.Id, foldedTarget, call.Function, foldedArgs);
-        if (allKnown && TryEvaluateKnownExpr(rebuilt, out CelValue evalResult))
+        if (allKnown && TryEvaluateKnownExpr(rebuilt, out CelValue? evalResult))
         {
-            if (TryToLiteralExpr(evalResult, call.Id, out Expr lit))
+            if (TryToLiteralExpr(evalResult, call.Id, out Expr? lit))
             {
                 RecordConstantType(lit.Id, evalResult);
                 return new FoldResult(lit, evalResult);
@@ -262,9 +263,9 @@ internal sealed class CelAstFolder
         {
             FoldResult elem = FoldExpr(list.Elements[i]);
             foldedElements[i] = elem.Expr;
-            if (elem.IsKnown)
+            if (elem.KnownValue is { } elemKnown)
             {
-                knownValues.Add(elem.KnownValue!);
+                knownValues.Add(elemKnown);
             }
             else
             {
@@ -357,9 +358,9 @@ internal sealed class CelAstFolder
             loopStep.Expr,
             result.Expr);
 
-        if (bodyFullyKnown && TryEvaluateKnownExpr(rebuilt, out CelValue evalResult))
+        if (bodyFullyKnown && TryEvaluateKnownExpr(rebuilt, out CelValue? evalResult))
         {
-            if (TryToLiteralExpr(evalResult, comp.Id, out Expr lit))
+            if (TryToLiteralExpr(evalResult, comp.Id, out Expr? lit))
             {
                 RecordConstantType(lit.Id, evalResult);
                 return new FoldResult(lit, evalResult);
@@ -387,7 +388,7 @@ internal sealed class CelAstFolder
         return false;
     }
 
-    private bool TryEvaluateKnownExpr(Expr expr, out CelValue result)
+    private bool TryEvaluateKnownExpr(Expr expr, [NotNullWhen(true)] out CelValue? result)
     {
         try
         {
@@ -398,7 +399,7 @@ internal sealed class CelAstFolder
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
-            result = null!;
+            result = null;
             return false;
         }
     }
@@ -419,7 +420,7 @@ internal sealed class CelAstFolder
         }
     }
 
-    private bool TryToLiteralExpr(CelValue value, long id, out Expr expr)
+    private bool TryToLiteralExpr(CelValue value, long id, [NotNullWhen(true)] out Expr? expr)
     {
         switch (value)
         {
@@ -447,20 +448,20 @@ internal sealed class CelAstFolder
             case IIterableValue iterable when value.Type.Kind == CelTypeKind.List:
                 return TryConvertListLiteral(iterable, id, out expr);
             default:
-                expr = null!;
+                expr = null;
                 return false;
         }
     }
 
-    private bool TryConvertListLiteral(IIterableValue iterable, long id, out Expr expr)
+    private bool TryConvertListLiteral(IIterableValue iterable, long id, [NotNullWhen(true)] out Expr? expr)
     {
         var elements = new List<Expr>();
         foreach (CelValue item in iterable.Iterate())
         {
             long elemId = _nextId++;
-            if (!TryToLiteralExpr(item, elemId, out Expr elemExpr))
+            if (!TryToLiteralExpr(item, elemId, out Expr? elemExpr))
             {
-                expr = null!;
+                expr = null;
                 return false;
             }
 
@@ -472,7 +473,7 @@ internal sealed class CelAstFolder
         return true;
     }
 
-    private static bool TrySelectField(CelValue target, string field, bool testOnly, out CelValue result)
+    private static bool TrySelectField(CelValue target, string field, bool testOnly, [NotNullWhen(true)] out CelValue? result)
     {
         if (target is IStructValue sv)
         {
@@ -499,7 +500,7 @@ internal sealed class CelAstFolder
             return result is not ErrorValue and not UnknownValue;
         }
 
-        result = null!;
+        result = null;
         return false;
     }
 

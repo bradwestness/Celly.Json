@@ -9,13 +9,13 @@ using Microsoft.AspNetCore.Http;
 [MemoryDiagnoser]
 public class AspNetCoreBenchmarks : IDisposable
 {
-    private DefaultHttpContext _headerOnlyContext = null!;
-    private DefaultHttpContext _jsonBodyContext = null!;
-    private byte[] _bodyBytes = null!;
-    private CelProgram _headerRoleProgram = null!;
-    private CelProgram _bodyPolicyProgram = null!;
-    private CelValue _sampleResponseValue = null!;
-    private MemoryStream _responseSink = null!;
+    private DefaultHttpContext _headerOnlyContext = new();
+    private DefaultHttpContext _jsonBodyContext = new();
+    private byte[] _bodyBytes = [];
+    private CelProgram _headerRoleProgram = CelEnv.Default.Compile("true");
+    private CelProgram _bodyPolicyProgram = CelEnv.Default.Compile("true");
+    private CelValue _sampleResponseValue = NullValue.Instance;
+    private readonly MemoryStream _responseSink = new(256);
 
     [GlobalSetup]
     public void Setup()
@@ -50,7 +50,6 @@ public class AspNetCoreBenchmarks : IDisposable
         _headerRoleProgram = CelEnv.Default.Compile("request.method == 'POST' && request.headers['X-Tenant'] == 'acme' && 'admin' in user.roles");
         _bodyPolicyProgram = CelEnv.Default.Compile("user.authenticated && body.amount < 100");
         _sampleResponseValue = CelEnv.Default.Compile("{'ok': true, 'count': 3, 'tags': ['a', 'b', 'c']}").Eval();
-        _responseSink = new MemoryStream(256);
     }
 
     [GlobalCleanup]

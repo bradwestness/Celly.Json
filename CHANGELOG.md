@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-02
+
+### Changed
+- **Static analysis (`Ferrous.Analyzers`):** Enabled `Ferrous.Analyzers` (`3.4.0`, `PrivateAssets="all"`) solution-wide with zero runtime dependencies and resolved all reported diagnostics across `Celly.Json`, `Celly.Json.AspNetCore`, `Celly.Json.Query`, tests, and benchmarks.
+
+### Fixed
+- **Null-safety, numeric conversion, and concurrency hardening:**
+  - Replaced mutable static `JsonSchemaEnv` export options with a thread-safe `Lazy<JsonSerializerOptions>` marked read-only (`FE0501`).
+  - Replaced `ValueTuple` dictionary key in `CelLinqMetadataCache` with a `readonly record struct` to avoid boxing on lookups (`FE0437`).
+  - Added checked narrowing casts for `ulong`→`long` (`JsonNodeConverter`, `CelSqlQueryTranslator`) and `long`→`int` (`HttpContextActivation`) (`FE0415`).
+  - Replaced direct `double ==` comparisons in `JsonElementConverter` with NaN-safe `.Equals(...)` checks (`FE0416`).
+  - Eliminated null-forgiving (`!`) operators across all libraries via pattern matching, `[NotNullWhen(true)]`, and `NullValue.Instance` defaults (`FE0406`).
+
 ## [1.7.1] - 2026-12-02
 
 ### Fixed

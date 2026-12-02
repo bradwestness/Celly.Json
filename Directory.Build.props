@@ -14,4 +14,8 @@
   <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
     <Features>$(Features);runtime-async=on</Features>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ferrous.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

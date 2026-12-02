@@ -307,7 +307,7 @@ public static class CelSqlQueryTranslator
                 ConstantKind.Null => "NULL",
                 ConstantKind.Bool => _dialect.FormatBooleanLiteral(c.BoolValue),
                 ConstantKind.Int => AddParameter(c.IntValue),
-                ConstantKind.Uint => AddParameter((long)c.UintValue),
+                ConstantKind.Uint => AddParameter(checked((long)c.UintValue)),
                 ConstantKind.Double => AddParameter(c.DoubleValue),
                 ConstantKind.String => AddParameter(c.StringValue),
                 _ => throw new CelQueryTranslationException($"Unsupported CEL constant kind '{c.Kind}'."),

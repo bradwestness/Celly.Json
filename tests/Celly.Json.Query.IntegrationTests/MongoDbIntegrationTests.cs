@@ -5,18 +5,19 @@ using Testcontainers.MongoDb;
 namespace Celly.Json.Query.IntegrationTests;
 
 [Trait("Category", "Integration")]
-public sealed class MongoDbIntegrationTests : IAsyncLifetime
+public sealed class MongoDbIntegrationTests : IAsyncLifetime, IDisposable
 {
     private readonly MongoDbContainer _container = new MongoDbBuilder("mongo:8.0").Build();
 
+    private MongoClient? _client;
     private IMongoCollection<BsonDocument> _collection = null!;
 
     public async Task InitializeAsync()
     {
         await _container.StartAsync();
 
-        var client = new MongoClient(_container.GetConnectionString());
-        IMongoDatabase db = client.GetDatabase("celly_test");
+        _client = new MongoClient(_container.GetConnectionString());
+        IMongoDatabase db = _client.GetDatabase("celly_test");
         _collection = db.GetCollection<BsonDocument>("docs");
 
         List<BsonDocument> docs = QueryTestDataset.SeedDocs
@@ -25,7 +26,13 @@ public sealed class MongoDbIntegrationTests : IAsyncLifetime
         await _collection.InsertManyAsync(docs);
     }
 
-    public async Task DisposeAsync() => await _container.DisposeAsync();
+    public void Dispose() => _client?.Dispose();
+
+    public async Task DisposeAsync()
+    {
+        _client?.Dispose();
+        await _container.DisposeAsync();
+    }
 
     [Theory]
     [MemberData(nameof(QueryTestDataset.Expressions), MemberType = typeof(QueryTestDataset))]

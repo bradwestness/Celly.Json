@@ -1,10 +1,11 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 
 namespace Celly.Json.Query.IntegrationTests;
 
 internal static class QueryTestDataset
 {
-    public static readonly (string Id, string Json)[] SeedDocs =
+    public static readonly ImmutableArray<(string Id, string Json)> SeedDocs =
     [
         ("1", """{"id":"1","user":{"name":"Alice","age":32,"active":true,"email":"alice@example.com","roles":["admin","editor"]},"tier":"enterprise","score":95.5,"items":[{"sku":"A1","price":25,"qty":2},{"sku":"B2","price":60,"qty":1}]}"""),
         ("2", """{"id":"2","user":{"name":"Bob","age":17,"active":true,"roles":["viewer"]},"tier":"free","score":40.0,"items":[{"sku":"C3","price":10,"qty":5}]}"""),

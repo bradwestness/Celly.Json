@@ -154,7 +154,7 @@ public sealed class CelKeysetPaginatorTests
         {
             using SqliteCommand ins = conn.CreateCommand();
             ins.CommandText = "INSERT INTO items (doc) VALUES (@d)";
-            ins.Parameters.AddWithValue("@d", JsonSerializer.Serialize(new { priority = r.Priority, id = r.Id, status = r.Status }));
+            ins.Parameters.AddWithValue("@d", $$"""{"priority":{{r.Priority}},"id":{{r.Id}},"status":"{{r.Status}}"}""");
             ins.ExecuteNonQuery();
         }
 

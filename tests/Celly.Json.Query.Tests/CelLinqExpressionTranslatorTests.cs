@@ -205,7 +205,7 @@ public sealed class CelLinqExpressionTranslatorTests : IDisposable
         Assert.Equal([1], actualIds);
     }
 
-    private sealed record InMemoryDoc(string Name, int Age, bool? Flag, string[] Roles);
+    private sealed record InMemoryDoc(string Name, int Age, bool? Flag, IReadOnlyList<string> Roles);
 
     [Fact]
     public void LinqToObjects_CoversArrayInSizeUnaryNegateStripRootAndErrors()

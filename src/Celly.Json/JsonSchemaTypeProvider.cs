@@ -237,9 +237,10 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
             RecordSizeBounds(schema, costPath);
 
             // 1. Local $ref resolution (e.g., "#/$defs/Address" or "#/definitions/Address")
-            if (schema.TryGetProperty("$ref", out JsonElement refElem) && refElem.ValueKind == JsonValueKind.String)
+            if (schema.TryGetProperty("$ref", out JsonElement refElem) &&
+                refElem.ValueKind == JsonValueKind.String &&
+                refElem.GetString() is { } refStr)
             {
-                string refStr = refElem.GetString()!;
                 return ResolveRef(refStr, costPath, fieldName);
             }
 
@@ -263,9 +264,9 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
             // 4. Explicit "type" keyword
             if (schema.TryGetProperty("type", out JsonElement typeElem))
             {
-                if (typeElem.ValueKind == JsonValueKind.String)
+                if (typeElem.ValueKind == JsonValueKind.String && typeElem.GetString() is { } typeStr)
                 {
-                    return CompileTypedSchema(typeElem.GetString()!, schema, path, costPath, fieldName);
+                    return CompileTypedSchema(typeStr, schema, path, costPath, fieldName);
                 }
 
                 if (typeElem.ValueKind == JsonValueKind.Array)
@@ -475,9 +476,8 @@ public sealed class JsonSchemaTypeProvider : ITypeProvider
 
             foreach (JsonElement item in typeArray.EnumerateArray())
             {
-                if (item.ValueKind == JsonValueKind.String)
+                if (item.ValueKind == JsonValueKind.String && item.GetString() is { } t)
                 {
-                    string t = item.GetString()!;
                     if (!string.Equals(t, "null", StringComparison.Ordinal))
                     {
                         nonNullType = t;

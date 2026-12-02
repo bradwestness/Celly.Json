@@ -599,7 +599,8 @@ public static class CelLinqExpressionTranslator
                 Expression needle = TranslateExpr(needleAst);
                 Type elemType = needle.Type;
                 CelLinqMetadataCache.ElementMethods methods = CelLinqMetadataCache.GetElementMethods(elemType);
-                var list = (IList)Activator.CreateInstance(methods.ListType, listExpr.Elements.Count)!;
+                var list = (IList)(Activator.CreateInstance(methods.ListType, listExpr.Elements.Count)
+                    ?? throw new CelQueryTranslationException($"Failed to instantiate list type '{methods.ListType.Name}'."));
 
                 foreach (Expr el in listExpr.Elements)
                 {

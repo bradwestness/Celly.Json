@@ -19,7 +19,7 @@ internal static class JsonElementConverter
             JsonValueKind.True => BoolValue.True,
             JsonValueKind.False => BoolValue.False,
             JsonValueKind.Number => ConvertNumber(in element, options.NumberHandling),
-            JsonValueKind.String => StringValue.Of(element.GetString()!),
+            JsonValueKind.String => StringValue.Of(element.GetString() ?? string.Empty),
             JsonValueKind.Object => new JsonElementObjectValue(element, options),
             JsonValueKind.Array => new JsonElementListValue(element, options),
             _ => NullValue.Instance,
@@ -34,7 +34,7 @@ internal static class JsonElementConverter
             options.FieldFormats.TryGetValue(fieldName, out JsonStringFormat format) &&
             format != JsonStringFormat.None)
         {
-            return ConvertFormattedString(element.GetString()!, format);
+            return ConvertFormattedString(element.GetString() ?? string.Empty, format);
         }
 
         return ToCelValue(in element, options);
@@ -142,7 +142,7 @@ internal static class JsonElementConverter
             double d = element.GetDouble();
             return target switch
             {
-                DoubleValue dv => d == dv.Value,
+                DoubleValue dv => !double.IsNaN(d) && !double.IsNaN(dv.Value) && d.Equals(dv.Value),
                 IntValue iv => NumericCompare.Compare(d, iv.Value) == 0,
                 UintValue uv => NumericCompare.Compare(d, uv.Value) == 0,
                 _ => false,
@@ -174,7 +174,7 @@ internal static class JsonElementConverter
         double dbl = element.GetDouble();
         return target switch
         {
-            DoubleValue dv => dbl == dv.Value,
+            DoubleValue dv => !double.IsNaN(dbl) && !double.IsNaN(dv.Value) && dbl.Equals(dv.Value),
             IntValue iv => NumericCompare.Compare(dbl, iv.Value) == 0,
             UintValue uv => NumericCompare.Compare(dbl, uv.Value) == 0,
             _ => false,
@@ -273,8 +273,8 @@ internal static class JsonElementConverter
         for (int i = 0; i < keys.Count; i++)
         {
             CelValue key = keys[i];
-            map.TryGet(key, out CelValue? val);
-            CelValue detached = Detach(val!);
+            CelValue val = map.TryGet(key, out CelValue? found) && found is not null ? found : NullValue.Instance;
+            CelValue detached = Detach(val);
             if (!ReferenceEquals(detached, val))
             {
                 changed = true;

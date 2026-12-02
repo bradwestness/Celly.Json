@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
@@ -5,7 +6,7 @@ namespace Celly.Json.Query.Tests;
 
 public sealed class SqliteJsonDialectTests : IDisposable
 {
-    private static readonly (string Id, string Json)[] SeedDocs =
+    private static readonly ImmutableArray<(string Id, string Json)> SeedDocs =
     [
         ("1", """{"user":{"name":"Alice","age":32,"active":true,"email":"alice@example.com","roles":["admin","editor"]},"tier":"enterprise","score":95.5,"items":[{"sku":"A1","price":25,"qty":2},{"sku":"B2","price":60,"qty":1}]}"""),
         ("2", """{"user":{"name":"Bob","age":17,"active":true,"roles":["viewer"]},"tier":"free","score":40.0,"items":[{"sku":"C3","price":10,"qty":5}]}"""),

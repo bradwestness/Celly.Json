@@ -8,17 +8,17 @@ public class QueryCacheBenchmarks
 {
     private const int BatchSize = 256;
 
-    private string[] _lowCardinality = null!;
-    private string[] _mixedRealistic = null!;
-    private string[] _highCardinality = null!;
+    private string[] _lowCardinality = [];
+    private string[] _mixedRealistic = [];
+    private string[] _highCardinality = [];
     private int _highCursor;
 
-    private CelQueryCache _sqlLowCache = null!;
-    private CelQueryCache _sqlMixedCache = null!;
-    private CelQueryCache _sqlHighCache = null!;
-    private CelQueryCache _linqLowCache = null!;
-    private CelQueryCache _linqMixedCache = null!;
-    private CelQueryCache _linqHighCache = null!;
+    private CelQueryCache _sqlLowCache = new();
+    private CelQueryCache _sqlMixedCache = new();
+    private CelQueryCache _sqlHighCache = new();
+    private CelQueryCache _linqLowCache = new();
+    private CelQueryCache _linqMixedCache = new();
+    private CelQueryCache _linqHighCache = new();
 
     public sealed class BenchmarkOrder
     {

@@ -101,7 +101,7 @@ internal static class JsonNodeConverter
         {
             if (u64 <= long.MaxValue)
             {
-                return IntValue.Of((long)u64);
+                return IntValue.Of(checked((long)u64));
             }
 
             return handling == CelJsonNumberHandling.PreferInt64ThenUInt64ThenDouble

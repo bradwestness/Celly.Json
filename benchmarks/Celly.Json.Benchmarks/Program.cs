@@ -13,11 +13,16 @@ BenchmarkSwitcher.FromAssembly(typeof(JsonAdapterBenchmarks).Assembly).Run(args)
 [MemoryDiagnoser]
 public class JsonAdapterBenchmarks
 {
-    private JsonDocument _doc = null!;
-    private JsonObject _jsonObject = null!;
-    private CelProgram _policyProgram = null!;
-    private CelProgram _comprehensionProgram = null!;
-    private JsonElementActivation _reusableActivation = null!;
+    private JsonDocument _doc = JsonDocument.Parse("{}");
+    private JsonObject _jsonObject = [];
+    private CelProgram _policyProgram = CelEnv.Default.Compile("true");
+    private CelProgram _comprehensionProgram = CelEnv.Default.Compile("true");
+    private JsonElementActivation _reusableActivation;
+
+    public JsonAdapterBenchmarks()
+    {
+        _reusableActivation = new JsonElementActivation(_doc.RootElement);
+    }
 
     [GlobalSetup]
     public void Setup()
@@ -63,8 +68,9 @@ public class JsonAdapterBenchmarks
         sb.Append("]}");
 
         string json = sb.ToString();
+        _doc.Dispose();
         _doc = JsonDocument.Parse(json);
-        _jsonObject = JsonNode.Parse(json)!.AsObject();
+        _jsonObject = JsonNode.Parse(json)?.AsObject() ?? throw new InvalidOperationException("Failed to parse JSON.");
         _reusableActivation = new JsonElementActivation(_doc.RootElement);
 
         _policyProgram = CelEnv.Default.Compile("user.age >= 18 && user.active && 'admin' in user.roles");
@@ -77,7 +83,7 @@ public class JsonAdapterBenchmarks
     [Benchmark(Baseline = true)]
     public CelValue Policy_NaiveEagerDictionary()
     {
-        var dict = (Dictionary<string, object?>)ConvertEager(_doc.RootElement)!;
+        Dictionary<string, object?> dict = ConvertObject(_doc.RootElement);
         return _policyProgram.Eval(dict);
     }
 
@@ -103,7 +109,7 @@ public class JsonAdapterBenchmarks
     [Benchmark]
     public CelValue Comprehension100_NaiveEagerDictionary()
     {
-        var dict = (Dictionary<string, object?>)ConvertEager(_doc.RootElement)!;
+        Dictionary<string, object?> dict = ConvertObject(_doc.RootElement);
         return _comprehensionProgram.Eval(dict);
     }
 

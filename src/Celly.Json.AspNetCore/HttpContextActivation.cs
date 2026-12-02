@@ -115,7 +115,7 @@ public sealed class HttpContextActivation : IActivation, IDisposable
         byte[] rented = ArrayPool<byte>.Shared.Rent(4096);
         try
         {
-            var writer = new ArrayBufferWriter<byte>(req.ContentLength is > 0 and <= 65536 ? (int)req.ContentLength.Value : 4096);
+            var writer = new ArrayBufferWriter<byte>(req.ContentLength is > 0 and <= 65536 ? checked((int)req.ContentLength.Value) : 4096);
             long totalRead = 0;
 
             int bytesRead;
@@ -176,7 +176,7 @@ public sealed class HttpContextActivation : IActivation, IDisposable
             return _fallback.TryFind(name, out value);
         }
 
-        value = null!;
+        value = NullValue.Instance;
         return false;
     }
 
@@ -288,7 +288,7 @@ public sealed class HttpContextActivation : IActivation, IDisposable
 
         public CelValue GetField(string name)
             => _routeValues.TryGetValue(name, out object? val)
-                ? val is null ? NullValue.Instance : StringValue.Of(val.ToString()!)
+                ? val is null ? NullValue.Instance : StringValue.Of(val.ToString() ?? string.Empty)
                 : ErrorValue.NoSuchKey(StringValue.Of(name));
 
         public CelValue HasField(string name) => BoolValue.Of(_routeValues.ContainsKey(name));
