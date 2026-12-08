@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark light" />
+  <title>Celly.Json — High-Performance CEL for JSON, ASP.NET Core &amp; Databases</title>
+  <meta name="description" content="Zero-materialization System.Text.Json evaluation, JSON Schema &amp; OpenAPI 3.0 static type checking, Minimal API binders &amp; response shaping, and parameterized SQL, MongoDB &amp; EF Core pushdown for CEL in .NET 10 &amp; .NET 11." />
+  <meta name="author" content="Brad Westness" />
+  <link rel="canonical" href="https://celly-json.westness.cc/" />
+  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Celly.Json" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:title" content="Celly.Json — High-Performance CEL for JSON, ASP.NET Core &amp; Databases" />
+  <meta property="og:description" content="Zero-materialization System.Text.Json evaluation, JSON Schema static type checking, ASP.NET Core binders, and SQL, MongoDB &amp; EF Core pushdown for .NET 10 &amp; .NET 11." />
+  <meta property="og:url" content="https://celly-json.westness.cc/" />
+  <meta property="og:image" content="https://celly-json.westness.cc/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Celly.Json — Zero-materialization System.Text.Json evaluation, JSON Schema static type checking, ASP.NET Core integration, and database query translation for CEL in .NET." />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Celly.Json — High-Performance CEL for JSON, ASP.NET Core &amp; Databases" />
+  <meta name="twitter:description" content="Zero-materialization System.Text.Json evaluation, JSON Schema static type checking, ASP.NET Core binders, and SQL, MongoDB &amp; EF Core pushdown for .NET 10 &amp; .NET 11." />
+  <meta name="twitter:image" content="https://celly-json.westness.cc/og-image.png" />
+  <meta name="twitter:image:alt" content="Celly.Json — Zero-materialization System.Text.Json evaluation, JSON Schema static type checking, ASP.NET Core integration, and database query translation for CEL in .NET." />
+
+  <link rel="icon" href="assets/icon.png" type="image/png" />
+  <link rel="apple-touch-icon" href="assets/logo.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    "name": "Celly.Json",
+    "url": "https://celly-json.westness.cc/",
+    "image": "https://celly-json.westness.cc/og-image.png",
+    "codeRepository": "https://github.com/bradwestness/Celly.Json",
+    "programmingLanguage": "C#",
+    "runtimePlatform": ".NET 10, .NET 11",
+    "license": "https://opensource.org/licenses/MIT",
+    "description": "High-performance, minimal-allocation System.Text.Json adapter, JSON Schema & OpenAPI 3.0 static type checker, ASP.NET Core integration, and SQL, MongoDB & EF Core query translator for CEL in .NET.",
+    "author": {
+      "@type": "Person",
+      "name": "Brad Westness",
+      "url": "https://brad.westness.cc/about/"
+    }
+  }
+  </script>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="./">
+        <img src="assets/icon.png" alt="Celly.Json" width="28" height="28" />
+        <span>Celly.Json</span>
+      </a>
+      <nav class="nav">
+        <a href="api/">API Docs</a>
+        <a href="#packages">Packages</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="https://github.com/bradwestness/Celly.Json/wiki">Wiki</a>
+        <a href="https://github.com/bradwestness/Celly.Json/blob/main/ROADMAP.md">Roadmap</a>
+        <a href="https://www.nuget.org/packages/Celly.Json/">NuGet</a>
+        <a href="https://github.com/bradwestness/Celly.Json">GitHub</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme">
+          <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-inner">
+        <img class="hero-logo" src="assets/logo.png" alt="Celly.Json Logo" width="112" height="112" />
+        <h1>High-performance CEL for JSON, ASP.NET Core &amp; Databases</h1>
+        <p class="subtitle">
+          Zero-eager-materialization <code>System.Text.Json</code> evaluation, JSON Schema &amp; OpenAPI 3.0
+          static type checking, Minimal API filters &amp; response shaping, and parameterized SQL, MongoDB &amp;
+          EF Core pushdown for <a href="https://github.com/bsidio/celly">Celly</a> on <strong>.NET 10</strong>
+          &amp; <strong>.NET 11</strong>.
+        </p>
+
+        <div class="install-box">
+          <code>dotnet add package Celly.Json</code>
+        </div>
+        <p class="install-sub">
+          Companion packages: <code>Celly.Json.AspNetCore</code> &middot; <code>Celly.Json.Query</code>
+        </p>
+
+        <div class="cta-row">
+          <a class="btn btn-primary" href="api/"><span>Browse API Reference</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <a class="btn btn-secondary" href="https://github.com/bradwestness/Celly.Json/wiki/Getting-Started">Get Started</a>
+          <a class="btn btn-secondary" href="https://github.com/bradwestness/Celly.Json">View on GitHub</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2>Core Capabilities</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>Zero Eager Materialization</h3>
+            <p>
+              Evaluates CEL directly over <code>JsonElement</code>, <code>JsonDocument</code>, <code>JsonObject</code>,
+              and <code>JsonArray</code>—decoding only touched fields with reusable activations, inline lookup caching,
+              zero-alloc <code>in</code>/<code>==</code> scans, and streaming <code>FilterJsonLines</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>JSON Schema &amp; OpenAPI 3.0 Checking</h3>
+            <p>
+              Compile Draft-07, Draft 2020-12, OpenAPI 3.0 (<code>nullable</code>, non-backtracking
+              <code>patternProperties</code>, <code>dependentRequired</code>), or AOT-safe <code>FromTypeInfo&lt;T&gt;</code>
+              into <code>JsonSchemaEnv</code> with schema-driven <code>ICostEstimator</code> sandboxing.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Zero-DOM Projection &amp; Partial Eval</h3>
+            <p>
+              Reshape JSON, redact PII, and emit RFC 7396 Merge Patches straight via <code>Utf8JsonWriter</code>
+              (<code>CelJsonProjector</code>), or fold runtime context like <code>user.tenantId</code> into simplified
+              residual ASTs (<code>CelPartialEvaluator</code>) for ABAC-to-SQL pushdown.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>SQL, MongoDB &amp; EF Core Pushdown</h3>
+            <p>
+              Translate CEL filters, AIP-157 <code>SELECT</code> masks, AIP-160 <code>ORDER BY</code>, and row-value
+              keyset pagination into parameterized <strong>PostgreSQL <code>jsonb</code></strong> (with GIN
+              <code>@&gt;</code>), <strong>Cosmos DB</strong>, <strong>SQL Server</strong>, <strong>MySQL</strong>,
+              <strong>SQLite</strong>, <strong>MongoDB</strong>, and <code>IQueryable&lt;T&gt;</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>ASP.NET Core &amp; Minimal APIs</h3>
+            <p>
+              Bind <code>?filter=</code>, <code>?orderBy=</code>, and <code>?fields=</code> (<code>CelFilter</code>,
+              <code>CelOrderBy</code>, <code>CelFields</code>) with automatic OpenAPI metadata,
+              <code>.AddCelPolicy(...)</code>, <code>.RequireCel(...)</code>, <code>.WithCelCostLimit(...)</code>,
+              RFC 9457 <code>ProblemDetails</code>, and OpenTelemetry metrics &amp; tracing.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>NativeAOT &amp; Zero Extra Deps</h3>
+            <p>
+              Multi-targets <code>net10.0</code> and <code>net11.0</code> (with <strong>Runtime Async</strong>),
+              full NativeAOT &amp; IL trimming compatibility, lock-free-read LRU caches (<code>CelProgramCache</code>,
+              <code>CelQueryCache</code>), and zero database driver dependencies.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="packages" class="section section-alt">
+      <div class="container">
+        <h2>Three Focused Packages</h2>
+        <p class="section-lead">
+          Adopt only what you need. Every package ships in lockstep with strict NativeAOT &amp; trimming analyzers,
+          minimal runtime dependencies, and a 90%+ CI line-coverage floor.
+        </p>
+        <div class="grid">
+          <article class="card pkg-card">
+            <div class="pkg-header">
+              <h3>Celly.Json</h3>
+              <span class="pkg-badge">Celly + BCL</span>
+            </div>
+            <p>
+              Lazy <code>System.Text.Json</code> activations, JSON Schema / OpenAPI 3.0 type checking, static cost
+              estimation, <code>CelPartialEvaluator</code>, <code>JsonLibrary</code>, and zero-DOM
+              <code>CelJsonWriter</code> &amp; <code>CelJsonProjector</code>.
+            </p>
+            <div class="pkg-install">dotnet add package Celly.Json</div>
+            <div class="pkg-footer">
+              <a class="inline-link" href="https://www.nuget.org/packages/Celly.Json/"><span>View on NuGet</span><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+            </div>
+          </article>
+
+          <article class="card pkg-card">
+            <div class="pkg-header">
+              <h3>Celly.Json.AspNetCore</h3>
+              <span class="pkg-badge">ASP.NET Core</span>
+            </div>
+            <p>
+              Lazy <code>HttpContextActivation</code>, CEL authorization policies &amp; endpoint filters,
+              <code>CelFilter</code> / <code>CelOrderBy</code> / <code>CelFields</code> binders, cost-budget &amp;
+              RFC 9457 <code>ProblemDetails</code> filters, and OpenTelemetry signals.
+            </p>
+            <div class="pkg-install">dotnet add package Celly.Json.AspNetCore</div>
+            <div class="pkg-footer">
+              <a class="inline-link" href="https://www.nuget.org/packages/Celly.Json.AspNetCore/"><span>View on NuGet</span><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+            </div>
+          </article>
+
+          <article class="card pkg-card">
+            <div class="pkg-header">
+              <h3>Celly.Json.Query</h3>
+              <span class="pkg-badge">Zero DB Drivers</span>
+            </div>
+            <p>
+              Parameterized SQL for PostgreSQL <code>jsonb</code> (standard &amp; GIN <code>@&gt;</code>), Cosmos DB,
+              SQL Server, MySQL/MariaDB, and SQLite, plus MongoDB filters, EF Core <code>IQueryable&lt;T&gt;</code>,
+              keyset pagination, <code>CelQueryPolicy</code>, and LRU caching.
+            </p>
+            <div class="pkg-install">dotnet add package Celly.Json.Query</div>
+            <div class="pkg-footer">
+              <a class="inline-link" href="https://www.nuget.org/packages/Celly.Json.Query/"><span>View on NuGet</span><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2>Write Once, Evaluate Everywhere</h2>
+        <p class="section-lead">
+          Validate CEL expressions against your JSON Schema at startup, evaluate payloads in-memory with zero
+          <code>Dictionary</code> allocations, or push the exact same AST straight into PostgreSQL, EF Core, or
+          Minimal API endpoints.
+        </p>
+
+        <div class="code-grid">
+          <div>
+            <h3 class="code-block-title">1. Schema-Checked JSON Evaluation</h3>
+            <pre class="code-block"><code><span class="tok-kw">using</span> System.Text.Json;
+<span class="tok-kw">using</span> Celly;
+<span class="tok-kw">using</span> Celly.Json;
+
+<span class="tok-ty">CelEnv</span> env = <span class="tok-ty">JsonSchemaEnv</span>.<span class="tok-fn">Create</span>(<span class="tok-str">"""
+    {
+      "type": "object",
+      "properties": {
+        "user": {
+          "type": "object",
+          "properties": {
+            "age": { "type": "integer" },
+            "roles": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    }
+    """</span>);
+
+<span class="tok-ty">CelProgram</span> program = env.<span class="tok-fn">Compile</span>(<span class="tok-str">"user.age &gt;= 18 &amp;&amp; 'admin' in user.roles"</span>);
+
+<span class="tok-kw">using</span> <span class="tok-ty">JsonDocument</span> doc = <span class="tok-ty">JsonDocument</span>.<span class="tok-fn">Parse</span>(<span class="tok-str">"""
+    { "user": { "age": 32, "roles": ["viewer", "admin"] } }
+    """</span>);
+
+<span class="tok-cm">// Lazy evaluation directly over JsonDocument (~270 ns, zero Dictionary allocations)</span>
+<span class="tok-kw">bool</span> allowed = program.<span class="tok-fn">EvalJsonBool</span>(doc);</code></pre>
+          </div>
+
+          <div>
+            <h3 class="code-block-title">2. Minimal API Filtering, PostgreSQL GIN Pushdown &amp; EF Core</h3>
+            <pre class="code-block"><code><span class="tok-kw">using</span> Celly.Json.AspNetCore;
+<span class="tok-kw">using</span> Celly.Json.Query;
+
+<span class="tok-kw">var</span> api = app.<span class="tok-fn">MapGroup</span>(<span class="tok-str">"/orders"</span>).<span class="tok-fn">WithCelProblemDetails</span>();
+
+<span class="tok-cm">// Parameterized PostgreSQL jsonb with GIN containment (@&gt;)</span>
+<span class="tok-ty">CelSqlQuery</span> pg = <span class="tok-ty">CelSqlQueryTranslator</span>.<span class="tok-fn">Translate</span>(
+    <span class="tok-str">"status == 'paid' &amp;&amp; 'rush' in tags"</span>,
+    <span class="tok-ty">CelQueryDialects</span>.PostgresJsonbGin,
+    rootSource: <span class="tok-str">"data"</span>);
+<span class="tok-cm">// ((data @&gt; CAST(@p0 AS jsonb)) AND (data @&gt; CAST(@p1 AS jsonb)))</span>
+
+<span class="tok-cm">// EF Core / IQueryable&lt;T&gt; filtering, AIP-160 ordering &amp; field shaping</span>
+api.<span class="tok-fn">MapGet</span>(<span class="tok-str">"/"</span>, (<span class="tok-ty">CelFilter</span> filter, <span class="tok-ty">CelOrderBy</span> orderBy, <span class="tok-ty">AppDbContext</span> db) =&gt;
+{
+    <span class="tok-ty">IQueryable</span>&lt;<span class="tok-ty">Order</span>&gt; query = db.Orders;
+    <span class="tok-kw">if</span> (filter.HasValue) query = query.<span class="tok-fn">WhereCel</span>(filter.Ast!);
+    <span class="tok-kw">if</span> (orderBy.HasValue) query = query.<span class="tok-fn">OrderByCel</span>(orderBy.RawExpression!);
+    <span class="tok-kw">return</span> query.<span class="tok-fn">ToListAsync</span>();
+});</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="benchmarks" class="section section-alt">
+      <div class="container">
+        <h2>Benchmarks</h2>
+        <p class="section-lead">
+          Measured on <strong>.NET 10.0</strong> with BenchmarkDotNet <code>[MemoryDiagnoser]</code> against a ~15 KB
+          JSON payload (nested <code>user</code>, 40 metadata fields, and a 100-item array), plus 256-query
+          <code>CelQueryCache</code> translation runs.
+        </p>
+
+        <div class="compare-table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col">Benchmark</th>
+                <th scope="col" class="num">Mean</th>
+                <th scope="col" class="num">Allocated</th>
+                <th scope="col">vs. Baseline</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><code>Policy_NaiveEagerDictionary</code></th>
+                <td class="num">19,375.4 ns</td>
+                <td class="num">85,416 B</td>
+                <td>Baseline</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>Policy_CellyJson_EvalJson</code></th>
+                <td class="num">273.1 ns</td>
+                <td class="num">504 B</td>
+                <td class="highlight">71&times; faster, 169&times; less alloc</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>Policy_CellyJson_ReusableActivation</code></th>
+                <td class="num">268.6 ns</td>
+                <td class="num">384 B</td>
+                <td class="highlight">72&times; faster, 222&times; less alloc</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>Policy_CellyJson_JsonObject</code></th>
+                <td class="num">187.2 ns</td>
+                <td class="num">296 B</td>
+                <td class="highlight">103&times; faster, 288&times; less alloc</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>Comprehension100_NaiveEagerDictionary</code></th>
+                <td class="num">55,508.1 ns</td>
+                <td class="num">214,680 B</td>
+                <td>Baseline</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>Comprehension100_CellyJson_ReusableActivation</code></th>
+                <td class="num">8,503.5 ns</td>
+                <td class="num">14,992 B</td>
+                <td class="highlight">6.5&times; faster, 14.3&times; less alloc</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>Sql_LowCardinality</code> (<code>CelQueryCache</code>, 256 ops)</th>
+                <td class="num">12.08 &mu;s</td>
+                <td class="num">0 B</td>
+                <td class="highlight">42.6&times; faster, zero allocs</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <a class="inline-link" href="https://github.com/bradwestness/Celly.Json/wiki/Performance-and-Benchmarks"><span>Read full benchmark methodology &amp; baselines</span><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2>Explore</h2>
+        <div class="grid">
+          <a class="link-card" href="api/">
+            <h3><span>API Reference</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></h3>
+            <p>Searchable static HTML API documentation covering every public type across <code>Celly.Json</code>, <code>Celly.Json.AspNetCore</code>, and <code>Celly.Json.Query</code>.</p>
+          </a>
+          <a class="link-card" href="https://github.com/bradwestness/Celly.Json/wiki">
+            <h3><span>Guides &amp; Wiki</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></h3>
+            <p>In-depth guides covering JSON Schema type checking, cost estimation, ASP.NET Core binders, database dialects, and hot-path tuning.</p>
+          </a>
+          <a class="link-card" href="https://brad.westness.cc/2026/11/29/introducing-celly-json/">
+            <h3><span>Design Write-Up</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></h3>
+            <p>Read the introductory article on the architecture behind zero-materialization JSON evaluation and CEL query pushdown in .NET.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MIT Licensed &middot; Built for .NET 10 &amp; .NET 11 &middot; by <a href="https://brad.westness.cc">Brad Westness</a></span>
+      <span>
+        <a href="api/">API Docs</a> &middot;
+        <a href="https://github.com/bradwestness/Celly.Json/wiki">Wiki</a> &middot;
+        <a href="https://github.com/bradwestness/Celly.Json/blob/main/CHANGELOG.md">Changelog</a> &middot;
+        <a href="https://github.com/bradwestness/Celly.Json">GitHub</a>
+      </span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var THEME_KEY = "theme";
+      var root = document.documentElement;
+      var btn = document.getElementById("theme-toggle");
+      var mq = window.matchMedia("(prefers-color-scheme: light)");
+      var getSystem = function () { return mq.matches ? "light" : "dark"; };
+      var getEffective = function () { return root.getAttribute("data-theme") || getSystem(); };
+      var save = function (v) {
+        try {
+          if (v) localStorage.setItem(THEME_KEY, v);
+          else localStorage.removeItem(THEME_KEY);
+        } catch (e) {}
+      };
+      if (btn) {
+        btn.addEventListener("click", function () {
+          var target = getEffective() === "dark" ? "light" : "dark";
+          if (target === getSystem()) {
+            root.removeAttribute("data-theme");
+            save(null);
+          } else {
+            root.setAttribute("data-theme", target);
+            save(target);
+          }
+        });
+      }
+      if (mq.addEventListener) {
+        mq.addEventListener("change", function () {
+          if (!root.getAttribute("data-theme")) return;
+          if (root.getAttribute("data-theme") === getSystem()) {
+            root.removeAttribute("data-theme");
+            save(null);
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

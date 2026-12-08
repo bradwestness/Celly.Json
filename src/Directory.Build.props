@@ -13,7 +13,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageProjectUrl>https://github.com/bradwestness/Celly.Json</PackageProjectUrl>
+    <PackageProjectUrl>https://celly-json.westness.cc/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/bradwestness/Celly.Json</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>

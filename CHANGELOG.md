@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Project site & static API docs (`celly-json.westness.cc`):** Added the GitHub Pages landing site (`site/`), 1200×630 OpenGraph social card, SEO metadata (`robots.txt`, `sitemap.xml`, JSON-LD), and `.github/workflows/publish-docs.yml` generating searchable static API documentation for all three packages via `Ferrous.Tool` (`dotnet fe doc`).
+
 ## [1.7.2] - 2026-12-02
 
 ### Changed

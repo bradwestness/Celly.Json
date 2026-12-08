@@ -1,11 +1,14 @@
-![Celly.Json Logo](https://raw.githubusercontent.com/bradwestness/Celly.Json/main/assets/icon.png)
+[![Celly.Json Logo](https://raw.githubusercontent.com/bradwestness/Celly.Json/main/assets/icon.png)](https://celly-json.westness.cc/)
 
 # Celly.Json
 
 [![CI](https://github.com/bradwestness/Celly.Json/actions/workflows/ci.yml/badge.svg)](https://github.com/bradwestness/Celly.Json/actions/workflows/ci.yml)
+[![Website & API Docs](https://github.com/bradwestness/Celly.Json/actions/workflows/publish-docs.yml/badge.svg)](https://celly-json.westness.cc/)
 [![NuGet](https://img.shields.io/nuget/v/Celly.Json.svg)](https://www.nuget.org/packages/Celly.Json/)
 [![.NET 10 / .NET 11](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/bradwestness/Celly.Json/blob/main/LICENSE)
+
+[Website](https://celly-json.westness.cc) · [API Docs](https://celly-json.westness.cc/api/) · [Wiki](https://github.com/bradwestness/Celly.Json/wiki) · [Roadmap](https://github.com/bradwestness/Celly.Json/blob/main/ROADMAP.md) · [Changelog](https://github.com/bradwestness/Celly.Json/blob/main/CHANGELOG.md)
 
 High-performance, minimal-allocation `System.Text.Json` evaluation, JSON Schema / OpenAPI 3.0 static type checking, ASP.NET Core integration, and database query translation for [Celly](https://github.com/bsidio/celly) (Google Common Expression Language for .NET).
 
@@ -136,7 +139,8 @@ IQueryable<Order> query = db.Orders
 
 ## Documentation
 
-- Full user guides, examples, and API reference: **[Celly.Json Wiki](https://github.com/bradwestness/Celly.Json/wiki)**
+- Project site & generated API docs: **[celly-json.westness.cc](https://celly-json.westness.cc/)** · **[API Reference](https://celly-json.westness.cc/api/)**
+- Full user guides and examples: **[Celly.Json Wiki](https://github.com/bradwestness/Celly.Json/wiki)**
   - [JSON Schema & OpenAPI 3.0 Type Checking](https://github.com/bradwestness/Celly.Json/wiki/JSON-Schema-Type-Checking)
   - [ASP.NET Core Integration](https://github.com/bradwestness/Celly.Json/wiki/ASP.NET-Core)
   - [Database & LINQ Query Translation](https://github.com/bradwestness/Celly.Json/wiki/Database-Query-Translation)
