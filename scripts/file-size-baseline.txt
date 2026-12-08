@@ -1,0 +1,8 @@
+# Legacy production files exceeding the 500-line ceiling.
+# Format: <max_lines> <relative/path>
+# These files may never grow past their recorded cap; ratchet down as they are refactored.
+941 src/Celly.Json.Query/CelSqlQueryTranslator.cs
+716 src/Celly.Json.Query/CelLinqExpressionTranslator.cs
+695 src/Celly.Json/JsonSchemaTypeProvider.cs
+529 src/Celly.Json.Query/MongoFilterTranslator.cs
+518 src/Celly.Json/CelAstFolder.cs
