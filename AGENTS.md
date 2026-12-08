@@ -17,6 +17,7 @@ Guidance for AI agents and contributors working in this repository.
 - `tests/Celly.Json.Query.IntegrationTests/` — Containerized Testcontainers integration tests (`[Trait("Category", "Integration")]`) running CEL expressions against real PostgreSQL 17, SQL Server 2022, MongoDB 8, and Azure Cosmos DB Linux Emulator containers in parallel in CI.
 - `benchmarks/Celly.Json.Benchmarks/` — BenchmarkDotNet suite (`[MemoryDiagnoser]`) covering `Celly.Json`, `Celly.Json.AspNetCore`, and `Celly.Json.Query`.
 - `docs/` — **User-facing, production-grade documentation** published automatically to the GitHub Wiki via `.github/workflows/publish-wiki.yml`.
+- `site/` — Static project landing site for `https://celly-json.westness.cc/`, published alongside `Ferrous.Tool` (`dotnet fe doc`) API reference docs via `.github/workflows/publish-docs.yml`.
 - `Directory.Build.props`, `src/Directory.Build.props`, `tests/Directory.Build.props`, `benchmarks/Directory.Build.props`, `Directory.Packages.props` — Shared build settings, multi-targeting (`net10.0;net11.0`), `.NET 11` Runtime Async, NuGet metadata, and Central Package Management.
 
 ## Engineering Invariants
@@ -34,6 +35,15 @@ Guidance for AI agents and contributors working in this repository.
    - Keep **one primary public type per file** (only group tiny, tightly coupled companion records/extensions when natural).
    - Treat **~500 lines** as a soft ceiling per type/file: when a class grows past ~500 lines or approaches coupling/complexity limits, decompose by **responsibility into distinct internal collaborating types** (never mechanically split a single god class across `partial class` files just to shrink file line counts).
 7. **Test coverage floor:** CI enforces a minimum **90% line coverage** per package (`Celly.Json`, `Celly.Json.AspNetCore`, `Celly.Json.Query`) on unit tests (`--filter "Category!=Integration"`). New features or bug fixes must include unit tests keeping every package at or above the 90% floor.
+
+## Branch & Pull Request Workflow
+
+All changes MUST land on `main` via short-lived, semantically named Pull Requests—never commit or push directly to `main`:
+
+1. **Always create a semantically named branch off up-to-date `main`:** Use conventional semantic prefixes (`feat/<slug>`, `fix/<slug>`, `refactor/<slug>`, `perf/<slug>`, `chore/<slug>`, or `docs/<slug>`).
+2. **Run all local verification gates on the branch** before opening or updating the PR.
+3. **Open a Pull Request against `main`** (`gh pr create`) with a concise summary and verification notes.
+4. **Wait for all required CI checks** (`build-and-unit-tests` and the four containerized `integration-tests` suites) to pass, then **squash-merge** into `main` (`gh pr merge --squash`). GitHub automatically deletes the merged remote branch. Immediately switch back to `main`, run `git pull --ff-only && git fetch --prune`, and delete the merged local branch (`git branch -D <branch>`).
 
 ## Repository Hygiene & Bookkeeping Sweep
 
