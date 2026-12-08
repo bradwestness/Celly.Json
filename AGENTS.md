@@ -33,7 +33,7 @@ Guidance for AI agents and contributors working in this repository.
 6. **Code maintainability & anti-god-class guardrails:**
    - Roslyn code metrics are enforced as build errors on `src/` via `src/.globalconfig` and `src/CodeMetricsConfig.txt` (`CA1502` cyclomatic complexity <= 20, `CA1505` maintainability index >= 20, `CA1506` class coupling <= 50).
    - Keep **one primary public type per file** (only group tiny, tightly coupled companion records/extensions when natural).
-   - Treat **~500 lines** as a soft ceiling per type/file: when a class grows past ~500 lines or approaches coupling/complexity limits, decompose by **responsibility into distinct internal collaborating types** (never mechanically split a single god class across `partial class` files just to shrink file line counts).
+   - Enforce a **500-line ceiling** on production source files via `./scripts/check-file-sizes.sh` (with ratcheted legacy caps in `scripts/file-size-baseline.txt`): when a class grows past ~500 lines or approaches coupling/complexity limits, decompose by **responsibility into distinct internal collaborating types** (never mechanically split a single god class across `partial class` files just to shrink file line counts).
 7. **Test coverage floor:** CI enforces a minimum **90% line coverage** per package (`Celly.Json`, `Celly.Json.AspNetCore`, `Celly.Json.Query`) on unit tests (`--filter "Category!=Integration"`). New features or bug fixes must include unit tests keeping every package at or above the 90% floor.
 
 ## Branch & Pull Request Workflow
@@ -62,10 +62,11 @@ After every notable feature, API change, milestone, or bug fix, run a bookkeepin
 Before committing any change, run the full check pipeline:
 
 ```bash
+./scripts/check-file-sizes.sh
 dotnet restore
 dotnet format --verify-no-changes --no-restore
 dotnet build -c Release --no-restore
-dotnet test -c Release --no-build
+dotnet test -c Release --no-build --filter "Category!=Integration"
 ```
 
 *(Note on Fedora Silverblue/Bazzite where `/home` symlinks to `/var/home`: run `cd "$(pwd -P)"` to the canonical path before `dotnet restore` / `dotnet build` if MSBuild reports duplicate dgspec or missing `obj/.../ref/` paths.)*
