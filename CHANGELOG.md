@@ -8,11 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Faultline deterministic simulation testing (`Celly.Json.SimulationTests`):** Added a dedicated [Faultline](https://faultline.westness.cc/) DST test suite instrumenting `Celly.Json`, `Celly.Json.AspNetCore`, and `Celly.Json.Query` post-build across `.NET 10` and `.NET 11` (`runtime-async=on`) with zero production footprint—covering `ConcurrentLruCache` bounded-preemption/Hybrid schedule exploration (`SimRunner.ExploreSchedules` + preemption injection), per-await `SweepCancellation` and `SweepException` across `CelJsonStreaming` and `HttpContextActivation`, multi-seed chaotic `SimNetwork` chunked NDJSON streaming, and `Faultline.AspNetCore` Kestrel transport duplex NDJSON streaming with mid-stream client crash (`TCP RST`) recovery.
 - **Async streaming filter & projection (`Celly.Json`):** Added `CelJsonStreaming`, `CelJsonStreamOptions`, and `CelProgram` extension methods (`FilterJsonAsync`, `FilterJsonLinesAsync`, `FilterAndProjectJsonAsync`, `FilterAndProjectJsonLinesAsync`) for asynchronous filtering and zero-DOM projection over `IAsyncEnumerable<JsonElement>`, `PipeReader`, `PipeWriter`, and `Stream` pipelines (HTTP chunked NDJSON, Kafka, Event Hubs). Reuses a single `JsonElementActivation` (shared between filter predicate and `CelJsonProjectionOptions.ComputedFields`), pre-compiled projection path trees, and a single `Utf8JsonWriter`, with zero-string UTF-8 NDJSON framing, split-segment BOM handling, `MaxLineBytes` DoS protection, and direct `WriteNdjsonAsync` / `WriteJsonArrayAsync` streaming output.
 - **Project site & static API docs (`celly-json.westness.cc`):** Added the GitHub Pages landing site (`site/`), 1200×630 OpenGraph social card, SEO metadata (`robots.txt`, `sitemap.xml`, JSON-LD), and `.github/workflows/publish-docs.yml` generating searchable static API documentation for all three packages via `Ferrous.Tool` (`dotnet fe doc`).
 
 ### Changed
 - **Reusable projection plans (`Celly.Json`):** `CelJsonProjector.WriteArrayProjection` now reuses a single `JsonElementActivation` across all array elements when evaluating `ComputedFields`.
+
+### Fixed
+- **Cancellation token attribution in `CelJsonStreaming` (`Celly.Json`):** Normalized `PipeReader.ReadAsync` and `PipeWriter.FlushAsync` cancellation handling so cancelling `Stream`-backed streaming pipelines preserves the caller's exact `CancellationToken` instead of surfacing `System.IO.Pipelines`' internal linked token (caught by Faultline `SweepCancellation`).
 
 ## [1.7.2] - 2026-12-02
 
