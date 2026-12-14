@@ -8,7 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Async streaming filter & projection (`Celly.Json`):** Added `CelJsonStreaming`, `CelJsonStreamOptions`, and `CelProgram` extension methods (`FilterJsonAsync`, `FilterJsonLinesAsync`, `FilterAndProjectJsonAsync`, `FilterAndProjectJsonLinesAsync`) for asynchronous filtering and zero-DOM projection over `IAsyncEnumerable<JsonElement>`, `PipeReader`, `PipeWriter`, and `Stream` pipelines (HTTP chunked NDJSON, Kafka, Event Hubs). Reuses a single `JsonElementActivation` (shared between filter predicate and `CelJsonProjectionOptions.ComputedFields`), pre-compiled projection path trees, and a single `Utf8JsonWriter`, with zero-string UTF-8 NDJSON framing, split-segment BOM handling, `MaxLineBytes` DoS protection, and direct `WriteNdjsonAsync` / `WriteJsonArrayAsync` streaming output.
 - **Project site & static API docs (`celly-json.westness.cc`):** Added the GitHub Pages landing site (`site/`), 1200×630 OpenGraph social card, SEO metadata (`robots.txt`, `sitemap.xml`, JSON-LD), and `.github/workflows/publish-docs.yml` generating searchable static API documentation for all three packages via `Ferrous.Tool` (`dotnet fe doc`).
+
+### Changed
+- **Reusable projection plans (`Celly.Json`):** `CelJsonProjector.WriteArrayProjection` now reuses a single `JsonElementActivation` across all array elements when evaluating `ComputedFields`.
 
 ## [1.7.2] - 2026-12-02
 

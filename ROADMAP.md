@@ -8,13 +8,13 @@ Items are sequenced in **Now / Next / Later** order by dependency and practical 
 
 ## Now (`v1.8.0`)
 
-Streaming pipelines, query diagnostics, and compile-time IDE tooling built on top of `v1.7.x`.
+Query diagnostics, streaming HTTP responses, and compile-time IDE tooling built on top of `v1.7.x` and `CelJsonStreaming`.
 
-### Streaming & Diagnostics
-- **Async streaming filter & projection (`Celly.Json`)**
-  - `IAsyncEnumerable<JsonElement>` and `PipeReader` streaming helpers for HTTP chunked NDJSON, Kafka, or Event Hubs pipelines using a single reused activation and integrating cleanly with `CelJsonProjector`.
+### Diagnostics & Streaming HTTP
 - **Query index-friendliness & selectivity diagnostics (`Celly.Json.Query`)**
   - Lightweight analyzer that inspects a CEL AST + dialect (e.g., `PostgresJsonbGin`, `MySql`, `CosmosDb`, `SqlServer`, `MongoDB`) and flags predicates that cannot use an index (leading-wildcard `contains`, `size()`, negated containment, or untyped numeric casts missing `JsonSchemaEnv` integer hints).
+- **Streaming NDJSON & JSON-array Minimal API `IResult` (`Celly.Json.AspNetCore`)**
+  - Zero-DOM `Results.Extensions.CelNdjsonStream(...)` and `Results.Extensions.CelProjectedJsonStream(...)` endpoints composing `CelFilter` + `CelFields` + `CelJsonStreaming.WriteNdjsonAsync` / `WriteJsonArrayAsync` directly against `HttpResponse.BodyWriter` (`application/x-ndjson` or chunked `application/json`) with backpressure and role-based PII redaction.
 
 ### Compile-Time Tooling
 - **Compile-time CEL Roslyn analyzer (`Celly.Json.Analyzers`)**
