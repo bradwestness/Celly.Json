@@ -2,13 +2,13 @@
 
 This roadmap tracks planned and exploratory work for the **Celly.Json** package suite (`Celly.Json`, `Celly.Json.AspNetCore`, and `Celly.Json.Query`).
 
-Items are sequenced in **Now / Next / Later** order by dependency and practical value. For everything already shipped (through `v1.7.2`), see [CHANGELOG.md](CHANGELOG.md). All work follows the project's core principles: **zero unnecessary third-party dependencies**, **minimal allocations**, **NativeAOT/trimming cleanliness**, and **90%+ test coverage**.
+Items are sequenced in **Now / Next / Later** order by dependency and practical value. For everything already shipped (through `v1.8.0`), see [CHANGELOG.md](CHANGELOG.md). All work follows the project's core principles: **zero unnecessary third-party dependencies**, **minimal allocations**, **NativeAOT/trimming cleanliness**, and **90%+ test coverage**.
 
 ---
 
-## Now (`v1.8.0`)
+## Now (`v1.9.0`)
 
-Query diagnostics, streaming HTTP responses, and compile-time IDE tooling built on top of `v1.7.x` and `CelJsonStreaming`.
+Query diagnostics, streaming HTTP responses, and compile-time IDE tooling built on top of `v1.8.0` and `CelJsonStreaming`.
 
 ### Diagnostics & Streaming HTTP
 - **Query index-friendliness & selectivity diagnostics (`Celly.Json.Query`)**
