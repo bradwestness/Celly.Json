@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-14
+
 ### Added
 - **Faultline deterministic simulation testing (`Celly.Json.SimulationTests`):** Added a dedicated [Faultline](https://faultline.westness.cc/) DST test suite instrumenting `Celly.Json`, `Celly.Json.AspNetCore`, and `Celly.Json.Query` post-build across `.NET 10` and `.NET 11` (`runtime-async=on`) with zero production footprint—covering `ConcurrentLruCache` bounded-preemption/Hybrid schedule exploration (`SimRunner.ExploreSchedules` + preemption injection), per-await `SweepCancellation` and `SweepException` across `CelJsonStreaming` and `HttpContextActivation`, multi-seed chaotic `SimNetwork` chunked NDJSON streaming, and `Faultline.AspNetCore` Kestrel transport duplex NDJSON streaming with mid-stream client crash (`TCP RST`) recovery.
 - **Async streaming filter & projection (`Celly.Json`):** Added `CelJsonStreaming`, `CelJsonStreamOptions`, and `CelProgram` extension methods (`FilterJsonAsync`, `FilterJsonLinesAsync`, `FilterAndProjectJsonAsync`, `FilterAndProjectJsonLinesAsync`) for asynchronous filtering and zero-DOM projection over `IAsyncEnumerable<JsonElement>`, `PipeReader`, `PipeWriter`, and `Stream` pipelines (HTTP chunked NDJSON, Kafka, Event Hubs). Reuses a single `JsonElementActivation` (shared between filter predicate and `CelJsonProjectionOptions.ComputedFields`), pre-compiled projection path trees, and a single `Utf8JsonWriter`, with zero-string UTF-8 NDJSON framing, split-segment BOM handling, `MaxLineBytes` DoS protection, and direct `WriteNdjsonAsync` / `WriteJsonArrayAsync` streaming output.
@@ -150,7 +152,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - JSON Schema static type-checking (`JsonSchemaEnv`, `JsonSchemaEnv.Create<T>()`) and schema-driven cost estimation (`JsonSchemaCostEstimator`).
   - `JsonLibrary` (`json.parse` / `json.stringify`), typed evaluation helpers, and NDJSON streaming helpers.
 
-[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/bradwestness/Celly.Json/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/bradwestness/Celly.Json/compare/v1.7.2...v1.8.0
+[1.7.2]: https://github.com/bradwestness/Celly.Json/compare/v1.7.1...v1.7.2
+[1.7.1]: https://github.com/bradwestness/Celly.Json/compare/v1.7.0...v1.7.1
+[1.7.0]: https://github.com/bradwestness/Celly.Json/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/bradwestness/Celly.Json/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/bradwestness/Celly.Json/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/bradwestness/Celly.Json/compare/v1.4.0...v1.5.0
