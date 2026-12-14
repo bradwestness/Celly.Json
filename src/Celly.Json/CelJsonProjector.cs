@@ -75,13 +75,8 @@ public static class CelJsonProjector
             throw new ArgumentException("JSON projection requires a JSON object root.", nameof(source));
         }
 
-        PathNode? includeTree = BuildPathTree(options.IncludePaths);
-        PathNode? redactTree = BuildPathTree(options.RedactPaths);
-
-        writer.WriteStartObject();
-        WriteProjectedObjectProperties(writer, source, includeTree, redactTree, options);
-        WriteComputedFields(writer, source, options);
-        writer.WriteEndObject();
+        var plan = new CelJsonProjectionPlan(options);
+        plan.WriteObject(writer, source);
     }
 
     /// <summary>
@@ -99,26 +94,8 @@ public static class CelJsonProjector
             throw new ArgumentException("JSON array projection requires a JSON array root.", nameof(sourceArray));
         }
 
-        PathNode? includeTree = BuildPathTree(options.IncludePaths);
-        PathNode? redactTree = BuildPathTree(options.RedactPaths);
-
-        writer.WriteStartArray();
-        foreach (JsonElement item in sourceArray.EnumerateArray())
-        {
-            if (item.ValueKind == JsonValueKind.Object)
-            {
-                writer.WriteStartObject();
-                WriteProjectedObjectProperties(writer, item, includeTree, redactTree, options);
-                WriteComputedFields(writer, item, options);
-                writer.WriteEndObject();
-            }
-            else
-            {
-                item.WriteTo(writer);
-            }
-        }
-
-        writer.WriteEndArray();
+        var plan = new CelJsonProjectionPlan(options);
+        plan.WriteArray(writer, sourceArray);
     }
 
     /// <summary>
@@ -263,119 +240,6 @@ public static class CelJsonProjector
         }
     }
 
-    private static void WriteProjectedObjectProperties(
-        Utf8JsonWriter writer,
-        JsonElement obj,
-        PathNode? includeNode,
-        PathNode? redactNode,
-        CelJsonProjectionOptions options)
-    {
-        foreach (JsonProperty prop in obj.EnumerateObject())
-        {
-            PathNode? childInclude = null;
-            if (includeNode is not null && !includeNode.IsLeaf)
-            {
-                if (includeNode.Children is null || !includeNode.Children.TryGetValue(prop.Name, out childInclude))
-                {
-                    continue;
-                }
-            }
-
-            PathNode? childRedact = null;
-            if (redactNode?.Children is not null)
-            {
-                redactNode.Children.TryGetValue(prop.Name, out childRedact);
-            }
-
-            if (childRedact is { IsLeaf: true })
-            {
-                if (!options.OmitRedacted)
-                {
-                    writer.WritePropertyName(prop.Name);
-                    WriteRedactedValue(writer, options);
-                }
-
-                continue;
-            }
-
-            writer.WritePropertyName(prop.Name);
-            WriteProjectedValue(writer, prop.Value, childInclude, childRedact, options);
-        }
-    }
-
-    private static void WriteProjectedValue(
-        Utf8JsonWriter writer,
-        JsonElement value,
-        PathNode? includeNode,
-        PathNode? redactNode,
-        CelJsonProjectionOptions options)
-    {
-        bool needsSubProjection = (includeNode is not null && !includeNode.IsLeaf) || redactNode is not null;
-        if (!needsSubProjection)
-        {
-            value.WriteTo(writer);
-            return;
-        }
-
-        if (value.ValueKind == JsonValueKind.Object)
-        {
-            writer.WriteStartObject();
-            WriteProjectedObjectProperties(writer, value, includeNode, redactNode, options);
-            writer.WriteEndObject();
-            return;
-        }
-
-        if (value.ValueKind == JsonValueKind.Array)
-        {
-            writer.WriteStartArray();
-            foreach (JsonElement item in value.EnumerateArray())
-            {
-                WriteProjectedValue(writer, item, includeNode, redactNode, options);
-            }
-
-            writer.WriteEndArray();
-            return;
-        }
-
-        value.WriteTo(writer);
-    }
-
-    private static void WriteComputedFields(Utf8JsonWriter writer, JsonElement source, CelJsonProjectionOptions options)
-    {
-        if (options.ComputedFields is null || options.ComputedFields.Count == 0)
-        {
-            return;
-        }
-
-        var activation = new JsonElementActivation(source, options.JsonOptions);
-        foreach (KeyValuePair<string, CelProgram> entry in options.ComputedFields)
-        {
-            CelValue evaluated = options.EvalLimits is null
-                ? entry.Value.Eval(activation)
-                : entry.Value.Eval(activation, options.EvalLimits);
-
-            if (evaluated is ErrorValue err)
-            {
-                throw new CelEvaluationException($"CEL projection expression for '{entry.Key}' failed: {err.Message}");
-            }
-
-            writer.WritePropertyName(entry.Key);
-            CelJsonWriter.Write(writer, evaluated);
-        }
-    }
-
-    private static void WriteRedactedValue(Utf8JsonWriter writer, CelJsonProjectionOptions options)
-    {
-        if (options.RedactionReplacement is null)
-        {
-            writer.WriteNullValue();
-        }
-        else
-        {
-            writer.WriteStringValue(options.RedactionReplacement);
-        }
-    }
-
     private static bool ValueEqualsJsonElement(CelValue value, JsonElement existing)
     {
         return value switch
@@ -388,42 +252,6 @@ public static class CelJsonProjector
             DoubleValue d => existing.ValueKind == JsonValueKind.Number && existing.TryGetDouble(out double dbl) && dbl.Equals(d.Value),
             _ => false,
         };
-    }
-
-    private static PathNode? BuildPathTree(IEnumerable<string>? paths)
-    {
-        if (paths is null)
-        {
-            return null;
-        }
-
-        PathNode? root = null;
-        foreach (string raw in paths)
-        {
-            if (string.IsNullOrWhiteSpace(raw))
-            {
-                continue;
-            }
-
-            root ??= new PathNode();
-            PathNode current = root;
-            string[] segments = raw.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            for (int i = 0; i < segments.Length; i++)
-            {
-                current.Children ??= new Dictionary<string, PathNode>(StringComparer.Ordinal);
-                if (!current.Children.TryGetValue(segments[i], out PathNode? next))
-                {
-                    next = new PathNode();
-                    current.Children[segments[i]] = next;
-                }
-
-                current = next;
-            }
-
-            current.IsLeaf = true;
-        }
-
-        return root;
     }
 
     private static ArrayBufferWriter<byte> RentBuffer()
@@ -446,12 +274,5 @@ public static class CelJsonProjector
             buffer.ResetWrittenCount();
             t_buffer = buffer;
         }
-    }
-
-    private sealed class PathNode
-    {
-        public bool IsLeaf { get; set; }
-
-        public Dictionary<string, PathNode>? Children { get; set; }
     }
 }

@@ -32,6 +32,11 @@ All public types live in the `Celly.Json` namespace.
 | `value.AsBool()` / `AsInt64()` / `AsDouble()` / `AsString()` | Typed unwrapping helpers on `CelValue`. |
 | `predicate.FilterJsonArray(JsonElement)` | Lazily filters a JSON array of objects, reusing a single `JsonElementActivation`. |
 | `predicate.FilterJsonLines(Stream)` | Streams UTF-8 NDJSON, yielding detached `JsonElement` matches with a single reused activation. |
+| `predicate.FilterJsonAsync(IAsyncEnumerable<JsonElement>)` | Asynchronously filters a `JsonElement` stream with a single reused `JsonElementActivation`. |
+| `predicate.FilterJsonLinesAsync(PipeReader \| Stream)` | Zero-string-allocation async UTF-8 NDJSON filtering yielding detached `JsonElement` clones with `MaxLineBytes` protection. |
+| `predicate.FilterAndProjectJsonAsync(...)` / `FilterAndProjectJsonLinesAsync(...)` | Single-pass async filtering and `CelJsonProjector` projection over `IAsyncEnumerable<JsonElement>`, `PipeReader`, or `Stream`. |
+| `CelJsonStreaming` | Static async pipeline helpers: `FilterAsync`, `FilterLinesAsync`, `ProjectAsync`, `ProjectLinesAsync`, `WriteNdjsonAsync`, and `WriteJsonArrayAsync` over `IAsyncEnumerable<JsonElement>`, `PipeReader`, `PipeWriter`, and `Stream`. |
+| `CelJsonStreamOptions` | Immutable options for `CelJsonStreaming`: `JsonOptions`, `EvalLimits`, `Fallback`, `DocumentOptions`, `WriterOptions`, `MaxLineBytes`, `FlushPerRecord`, `FlushThresholdBytes`. |
 | `CelEvaluationException` | Thrown by typed helpers on CEL `ErrorValue` or unexpected return type. |
 
 ---

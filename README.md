@@ -34,7 +34,7 @@ Multi-targets **.NET 10.0** (`net10.0`) and **.NET 11.0** (`net11.0`, with Runti
 
 ### `Celly.Json` — Core Evaluation, Schema Checking & Serialization
 - **Zero eager materialization:** Evaluates CEL directly over `JsonElement`, `JsonDocument`, `JsonObject`, and `JsonArray` without converting payloads to `Dictionary<string, object?>` / `List<object?>`.
-- **Reusable activations & streaming:** `JsonElementActivation.Reset(...)`, `JsonNodeActivation.Reset(...)`, `FilterJsonArray`, and `FilterJsonLines` (NDJSON streaming) with inline lookup caching.
+- **Reusable activations & async streaming:** `JsonElementActivation.Reset(...)`, `JsonNodeActivation.Reset(...)`, `FilterJsonArray`, `FilterJsonLines`, and async `IAsyncEnumerable<JsonElement>` / `PipeReader` / `PipeWriter` filtering & projection (`CelJsonStreaming`, `FilterJsonAsync`, `FilterJsonLinesAsync`) with inline lookup caching.
 - **Full `ListValue` integration:** Zero-allocation `in` / `==` scans, list concatenation, optional indexing (`arr[?0]`), and comprehensions (`all`, `exists`, `map`, `filter`).
 - **JSON Schema & OpenAPI 3.0 static type checking:** `JsonSchemaEnv.Create(...)` / `JsonSchemaTypeProvider` support Draft-07, Draft 2020-12, and OpenAPI 3.0 (`nullable: true`, `patternProperties` with ReDoS-safe `RegexOptions.NonBacktracking`, `dependentRequired`, `$ref`/`$defs`, `allOf`/`anyOf`/`oneOf`, `enum`, `additionalProperties`, `format` mapping, and AOT-safe `FromTypeInfo<T>`).
 - **Static cost estimation & `JsonLibrary`:** Translates schema `maxLength`/`maxItems`/`maxProperties` into Celly `ICostEstimator` hints, and adds `json.parse(string)` / `json.stringify(dyn)` inside CEL.

@@ -151,3 +151,53 @@ foreach (JsonElement match in predicate.FilterJsonLines(utf8Stream))
     Console.WriteLine(match.GetRawText());
 }
 ```
+
+### Async Streaming Filter & Projection (`IAsyncEnumerable<JsonElement>`, `PipeReader`, `PipeWriter`)
+
+For HTTP chunked NDJSON, Kafka, Event Hubs, or `System.IO.Pipelines` workloads, use `FilterJsonAsync`, `FilterJsonLinesAsync`, `FilterAndProjectJson*Async`, or `CelJsonStreaming`:
+
+- **Zero intermediate string decoding:** `PipeReader` overloads frame UTF-8 NDJSON lines directly on `ReadOnlySequence<byte>` (handling multi-segment chunks, UTF-8 BOMs, LF/CRLF, blank lines, and trailing lines without `\n`) and parse with `JsonDocument.Parse(ReadOnlySequence<byte>)`.
+- **Single reused activation & projection plan:** One `JsonElementActivation` is reused across the entire stream (and shared with `CelJsonProjectionOptions.ComputedFields` when options match), while `IncludePaths`/`RedactPaths` trees are built once per stream.
+- **Line-length DoS guardrail:** `CelJsonStreamOptions.MaxLineBytes` (default 16 MiB) protects servers from unbounded unterminated lines.
+
+```csharp
+CelProgram predicate = CelEnv.Default.Compile("active && total >= 100.0");
+
+var projection = new CelJsonProjectionOptions
+{
+    IncludePaths = ["id", "user.name", "user.ssn"],
+    RedactPaths = new HashSet<string>(StringComparer.Ordinal) { "user.ssn" },
+    ComputedFields = new Dictionary<string, CelProgram>(StringComparer.Ordinal)
+    {
+        ["discounted"] = CelEnv.Default.Compile("total * 0.9"),
+    },
+};
+
+// 1. Filter an IAsyncEnumerable<JsonElement> (e.g., Kafka / Event Hubs / Channel)
+await foreach (JsonElement match in predicate.FilterJsonAsync(incomingEvents, cancellationToken: ct))
+{
+    // process matching JsonElement
+}
+
+// 2. Filter + project chunked NDJSON from a PipeReader (e.g., HttpRequest.BodyReader)
+await foreach (JsonElement projected in predicate.FilterAndProjectJsonLinesAsync(
+    httpContext.Request.BodyReader,
+    projection,
+    cancellationToken: ct))
+{
+    // detached JsonElement projection
+}
+
+// 3. Zero-re-parse PipeReader -> PipeWriter streaming NDJSON (or JSON array via WriteJsonArrayAsync)
+long written = await CelJsonStreaming.WriteNdjsonAsync(
+    httpContext.Response.BodyWriter,
+    httpContext.Request.BodyReader,
+    predicate,
+    projection,
+    new CelJsonStreamOptions
+    {
+        MaxLineBytes = 1024 * 1024,
+        FlushPerRecord = true, // flush every record for low-latency HTTP streaming
+    },
+    cancellationToken: ct);
+```
