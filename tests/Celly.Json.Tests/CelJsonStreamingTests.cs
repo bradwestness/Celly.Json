@@ -636,6 +636,30 @@ public sealed class CelJsonStreamingTests
         Assert.Equal([20], shortIds);
     }
 
+    [Fact]
+    public async Task StreamOverloads_CancellationPreservesCallerCancellationToken()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        using var src = new MemoryStream(Encoding.UTF8.GetBytes(SampleNdjson));
+        using var dst = new MemoryStream();
+        CelProgram pred = CelEnv.Default.Compile("active");
+
+        OperationCanceledException ndjsonEx = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await CelJsonStreaming.WriteNdjsonAsync(dst, src, pred, cancellationToken: cts.Token));
+        Assert.Equal(cts.Token, ndjsonEx.CancellationToken);
+
+        src.Position = 0;
+        OperationCanceledException filterEx = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (JsonElement _ in pred.FilterJsonLinesAsync(src, cancellationToken: cts.Token))
+            {
+            }
+        });
+        Assert.Equal(cts.Token, filterEx.CancellationToken);
+    }
+
     private sealed class MultiSegmentPipeReader : PipeReader
     {
         private readonly System.Buffers.ReadOnlySequence<byte> _sequence;

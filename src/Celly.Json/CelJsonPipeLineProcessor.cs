@@ -24,7 +24,7 @@ internal static class CelJsonPipeLineProcessor
         bool isFirstLine = true;
         while (true)
         {
-            ReadResult readResult = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            ReadResult readResult = await ReadPipeAsync(reader, cancellationToken).ConfigureAwait(false);
             ReadOnlySequence<byte> buffer = readResult.Buffer;
             SequencePosition consumed = buffer.Start;
             SequencePosition examined = buffer.Start;
@@ -104,7 +104,7 @@ internal static class CelJsonPipeLineProcessor
 
         while (true)
         {
-            ReadResult readResult = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            ReadResult readResult = await ReadPipeAsync(reader, cancellationToken).ConfigureAwait(false);
             ReadOnlySequence<byte> buffer = readResult.Buffer;
             SequencePosition consumed = buffer.Start;
             SequencePosition examined = buffer.Start;
@@ -123,7 +123,7 @@ internal static class CelJsonPipeLineProcessor
                         unflushedBytes += written;
                         if (options.FlushPerRecord || unflushedBytes >= options.FlushThresholdBytes)
                         {
-                            FlushResult flush = await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+                            FlushResult flush = await FlushPipeAsync(writer, cancellationToken).ConfigureAwait(false);
                             unflushedBytes = 0;
                             if (flush.IsCompleted || flush.IsCanceled)
                             {
@@ -173,7 +173,7 @@ internal static class CelJsonPipeLineProcessor
 
         if (unflushedBytes > 0)
         {
-            await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+            await FlushPipeAsync(writer, cancellationToken).ConfigureAwait(false);
         }
 
         return count;
@@ -197,7 +197,7 @@ internal static class CelJsonPipeLineProcessor
 
         while (true)
         {
-            ReadResult readResult = await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            ReadResult readResult = await ReadPipeAsync(reader, cancellationToken).ConfigureAwait(false);
             ReadOnlySequence<byte> buffer = readResult.Buffer;
             SequencePosition consumed = buffer.Start;
             SequencePosition examined = buffer.Start;
@@ -218,7 +218,7 @@ internal static class CelJsonPipeLineProcessor
                         {
                             jsonWriter.Flush();
                             lastFlushedBytes = jsonWriter.BytesCommitted;
-                            FlushResult flush = await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+                            FlushResult flush = await FlushPipeAsync(writer, cancellationToken).ConfigureAwait(false);
                             if (flush.IsCompleted || flush.IsCanceled)
                             {
                                 return count;
@@ -266,8 +266,34 @@ internal static class CelJsonPipeLineProcessor
 
         jsonWriter.WriteEndArray();
         jsonWriter.Flush();
-        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await FlushPipeAsync(writer, cancellationToken).ConfigureAwait(false);
         return count;
+    }
+
+    internal static async ValueTask<ReadResult> ReadPipeAsync(PipeReader reader, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            return await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested && ex.CancellationToken != cancellationToken)
+        {
+            throw new OperationCanceledException(ex.Message, ex, cancellationToken);
+        }
+    }
+
+    internal static async ValueTask<FlushResult> FlushPipeAsync(PipeWriter writer, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            return await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested && ex.CancellationToken != cancellationToken)
+        {
+            throw new OperationCanceledException(ex.Message, ex, cancellationToken);
+        }
     }
 
     internal static long WriteNdjsonRecord(

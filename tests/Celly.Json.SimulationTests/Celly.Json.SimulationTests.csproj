@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <FaultlineRewriteAssemblies>Celly.Json;Celly.Json.AspNetCore;Celly.Json.Query</FaultlineRewriteAssemblies>
+    <FaultlinePreemptionTypes>Celly.Json.ConcurrentLruCache;Celly.Json.Query.CelQueryCache;Celly.Json.AspNetCore.CelProgramCache</FaultlinePreemptionTypes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Faultline" />
+    <PackageReference Include="Faultline.AspNetCore" />
+    <PackageReference Include="Faultline.Rewriter" PrivateAssets="all" />
+    <PackageReference Include="Faultline.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Celly.Json\Celly.Json.csproj" />
+    <ProjectReference Include="..\..\src\Celly.Json.AspNetCore\Celly.Json.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\Celly.Json.Query\Celly.Json.Query.csproj" />
+  </ItemGroup>
+
+</Project>

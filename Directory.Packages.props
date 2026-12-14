@@ -7,6 +7,10 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="Celly" Version="1.2.1" />
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
+    <PackageVersion Include="Faultline" Version="2.1.0" />
+    <PackageVersion Include="Faultline.AspNetCore" Version="2.1.0" />
+    <PackageVersion Include="Faultline.Rewriter" Version="2.1.0" />
+    <PackageVersion Include="Faultline.Testing" Version="2.1.0" />
     <PackageVersion Include="Ferrous.Analyzers" Version="3.4.0" />
     <PackageVersion Include="Microsoft.Azure.Cosmos" Version="3.64.0" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.3" />

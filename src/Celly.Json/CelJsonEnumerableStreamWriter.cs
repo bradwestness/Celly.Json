@@ -35,7 +35,7 @@ internal static class CelJsonEnumerableStreamWriter
 
             if (options.FlushPerRecord || unflushedBytes >= options.FlushThresholdBytes)
             {
-                FlushResult flush = await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+                FlushResult flush = await CelJsonPipeLineProcessor.FlushPipeAsync(writer, cancellationToken).ConfigureAwait(false);
                 unflushedBytes = 0;
                 if (flush.IsCompleted || flush.IsCanceled)
                 {
@@ -46,7 +46,7 @@ internal static class CelJsonEnumerableStreamWriter
 
         if (unflushedBytes > 0)
         {
-            await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+            await CelJsonPipeLineProcessor.FlushPipeAsync(writer, cancellationToken).ConfigureAwait(false);
         }
 
         return count;
@@ -82,7 +82,7 @@ internal static class CelJsonEnumerableStreamWriter
             {
                 jsonWriter.Flush();
                 lastFlushedBytes = jsonWriter.BytesCommitted;
-                FlushResult flush = await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+                FlushResult flush = await CelJsonPipeLineProcessor.FlushPipeAsync(writer, cancellationToken).ConfigureAwait(false);
                 if (flush.IsCompleted || flush.IsCanceled)
                 {
                     return count;
@@ -92,7 +92,7 @@ internal static class CelJsonEnumerableStreamWriter
 
         jsonWriter.WriteEndArray();
         jsonWriter.Flush();
-        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await CelJsonPipeLineProcessor.FlushPipeAsync(writer, cancellationToken).ConfigureAwait(false);
         return count;
     }
 }
