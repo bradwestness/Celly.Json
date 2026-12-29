@@ -1,15 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="dark light" />
-  <title>Celly.Json — High-Performance CEL for JSON, ASP.NET Core &amp; Databases</title>
+@extends('layouts/base.trn.html')
+@slot('title')Celly.Json — High-Performance CEL for JSON, ASP.NET Core &amp; Databases@endslot
+@slot('head_extra')
   <meta name="description" content="Zero-materialization System.Text.Json evaluation, JSON Schema &amp; OpenAPI 3.0 static type checking, Minimal API binders &amp; response shaping, and parameterized SQL, MongoDB &amp; EF Core pushdown for CEL in .NET 10 &amp; .NET 11." />
   <meta name="author" content="Brad Westness" />
   <link rel="canonical" href="https://celly-json.westness.cc/" />
-  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)" />
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Celly.Json" />
@@ -28,10 +22,8 @@
   <meta name="twitter:description" content="Zero-materialization System.Text.Json evaluation, JSON Schema static type checking, ASP.NET Core binders, and SQL, MongoDB &amp; EF Core pushdown for .NET 10 &amp; .NET 11." />
   <meta name="twitter:image" content="https://celly-json.westness.cc/og-image.png" />
   <meta name="twitter:image:alt" content="Celly.Json — Zero-materialization System.Text.Json evaluation, JSON Schema static type checking, ASP.NET Core integration, and database query translation for CEL in .NET." />
-
-  <link rel="icon" href="assets/icon.png" type="image/png" />
-  <link rel="apple-touch-icon" href="assets/logo.png" />
-  <link rel="stylesheet" href="styles.css" />
+@endslot
+@slot('head_scripts')
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -51,42 +43,8 @@
     }
   }
   </script>
-  <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem("theme");
-        if (saved === "light" || saved === "dark") {
-          document.documentElement.setAttribute("data-theme", saved);
-        }
-      } catch (e) {}
-    })();
-  </script>
-</head>
-<body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a class="brand" href="./">
-        <img src="assets/icon.png" alt="Celly.Json" width="28" height="28" />
-        <span>Celly.Json</span>
-      </a>
-      <nav class="nav">
-        <a href="api/">API Docs</a>
-        <a href="#packages">Packages</a>
-        <a href="#benchmarks">Benchmarks</a>
-        <a href="https://github.com/bradwestness/Celly.Json/wiki">Wiki</a>
-        <a href="https://github.com/bradwestness/Celly.Json/blob/main/ROADMAP.md">Roadmap</a>
-        <a href="https://www.nuget.org/packages/Celly.Json/">NuGet</a>
-        <a href="https://westness.cc/discord" title="Join #celly-json on the westness.cc Discord">Discord</a>
-        <a href="https://github.com/bradwestness/Celly.Json">GitHub</a>
-        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme">
-          <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-          <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-        </button>
-      </nav>
-    </div>
-  </header>
-
-  <main>
+@endslot
+@slot('content')
     <section class="hero">
       <div class="container hero-inner">
         <img class="hero-logo" src="assets/logo.png" alt="Celly.Json Logo" width="112" height="112" />
@@ -392,57 +350,4 @@ api.<span class="tok-fn">MapGet</span>(<span class="tok-str">"/"</span>, (<span 
         </div>
       </div>
     </section>
-  </main>
-
-  <footer class="footer">
-    <div class="container footer-inner">
-      <span>MIT Licensed &middot; Built for .NET 10 &amp; .NET 11 &middot; by <a href="https://westness.cc">Brad Westness</a></span>
-      <span>
-        <a href="api/">API Docs</a> &middot;
-        <a href="https://github.com/bradwestness/Celly.Json/wiki">Wiki</a> &middot;
-        <a href="https://github.com/bradwestness/Celly.Json/blob/main/CHANGELOG.md">Changelog</a> &middot;
-        <a href="https://westness.cc/discord" title="Join #celly-json on the westness.cc Discord">Discord (#celly-json)</a> &middot;
-        <a href="https://github.com/bradwestness/Celly.Json">GitHub</a>
-      </span>
-    </div>
-  </footer>
-
-  <script>
-    (function () {
-      var THEME_KEY = "theme";
-      var root = document.documentElement;
-      var btn = document.getElementById("theme-toggle");
-      var mq = window.matchMedia("(prefers-color-scheme: light)");
-      var getSystem = function () { return mq.matches ? "light" : "dark"; };
-      var getEffective = function () { return root.getAttribute("data-theme") || getSystem(); };
-      var save = function (v) {
-        try {
-          if (v) localStorage.setItem(THEME_KEY, v);
-          else localStorage.removeItem(THEME_KEY);
-        } catch (e) {}
-      };
-      if (btn) {
-        btn.addEventListener("click", function () {
-          var target = getEffective() === "dark" ? "light" : "dark";
-          if (target === getSystem()) {
-            root.removeAttribute("data-theme");
-            save(null);
-          } else {
-            root.setAttribute("data-theme", target);
-            save(target);
-          }
-        });
-      }
-      if (mq.addEventListener) {
-        mq.addEventListener("change", function () {
-          if (!root.getAttribute("data-theme")) return;
-          if (root.getAttribute("data-theme") === getSystem()) {
-            root.removeAttribute("data-theme");
-            save(null);
-          }
-        });
-      }
-    })();
-  </script>
-</body>
-</html>
+@endslot

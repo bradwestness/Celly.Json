@@ -6,3 +6,6 @@ BenchmarkDotNet.Artifacts/
 .vs/
 *.user
 *.suo
+.terrane/
+.trn/build/
+site-dist/

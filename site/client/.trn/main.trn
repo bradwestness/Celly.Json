@@ -1,0 +1,22 @@
+; Pure-Terrane browser Wasm controller for `celly-json.westness.cc` (`site_client/main`).
+(module site_client/main
+  (use std/core/cursor as cur)
+  (use ext/browser/ux as ux)
+
+  (fn toggle_theme_name
+    (params (ref current bytes))
+    (eff)
+    (ens (ge (len result) 4))
+    (ret bytes)
+    (body
+      (if (call cur::bytes_eq current "dark") (then (ret "light")))
+      (ret "dark")))
+
+  (fn mount
+    (params)
+    (eff alloc dom)
+    (ret unit)
+    (body
+      (do (call ux::mount_theme_toggle "#theme-toggle" "theme" true))
+      (ret unit)))
+)
