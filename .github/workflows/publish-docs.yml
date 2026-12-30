@@ -35,11 +35,14 @@ jobs:
           cache-dependency-path: Directory.Packages.props
 
       - name: Install Z3 & Terrane
+        env:
+          TERRANE_VERSION: "1.1.0"
         run: |
           sudo apt-get update
           sudo apt-get install -y z3
           curl -fsSL https://raw.githubusercontent.com/bradwestness/terrane/main/install.sh | sh
           echo "$HOME/.terrane/bin" >> "$GITHUB_PATH"
+          "$HOME/.terrane/bin/terrane" --version
 
       - name: Install Ferrous.Tool
         run: dotnet tool install --global Ferrous.Tool --version 3.7.2
